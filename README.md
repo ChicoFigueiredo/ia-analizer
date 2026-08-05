@@ -19,7 +19,7 @@ Precisa de [uv](https://docs.astral.sh/uv/) (Python) e [bun](https://bun.sh) (pa
 ```bash
 bun run setup              # venv + deps do painel + migrations + .env
 # preencha as duas chaves no .env
-bun run catalog:sync       # baixa preços/contexto para estimar custo
+bun run collect:all        # OpenRouter + DeepSWE + ImageRouter
 ```
 
 `bun run` é a porta de entrada de tudo: os scripts embrulham a CLI Python, então
@@ -184,6 +184,8 @@ Cada recusa existe para evitar um número sem procedência:
 - **Mostrar o nome do modelo para quem avalia** — juiz LLM ou humano.
 - **Rodar o mesmo juiz N vezes a temperatura 0 e chamar de concordância.** `judges: 2` exige
   dois modelos distintos.
+- **Reconciliar identidade entre fontes sem evidência.** O nome externo fica como veio.
+- **Coletar fonte que exige credencial sem ter a credencial.**
 
 ---
 
@@ -196,7 +198,10 @@ Cada recusa existe para evitar um número sem procedência:
 | `demo` | — | ciclo inteiro na suite de exemplo, com confirmação |
 | `api` / `panel` | — | sobe só a API / só o painel |
 | `db:upgrade` / `db:current` | `obsv db …` | migrations |
-| `catalog:sync` / `catalog:prices` | `obsv catalog …` | fotografia do catálogo e diff de preço |
+| `collect` / `collect:all` | `obsv collect` | coleta fontes públicas |
+| `sources` | `obsv sources` | fontes, última coleta e atribuição |
+| `benchmarks` | `obsv benchmarks` | leaderboards externos |
+| `catalog:list` / `catalog:prices` | `obsv catalog …` | catálogo e diff de preço |
 | `suite:validate` / `suite:list` | `obsv suite …` | valida sem gastar |
 | `checks` | `obsv checks` | lista os checadores embutidos |
 | `bench:plan` | `obsv plan` | compila a matriz e estima custo |
@@ -215,6 +220,58 @@ Qualquer argumento extra passa direto para a CLI:
 
 ---
 
+## Dados da internet
+
+`bun run collect all` coleta três fontes públicas, sem credencial nenhuma:
+
+| Fonte | O que traz | Acesso |
+|---|---|---|
+| **OpenRouter** | catálogo e preços de texto (338 modelos) | API oficial |
+| **DeepSWE** (Datacurve) | benchmark de código agêntico — 51 configurações, custo e passos | JSON público |
+| **ImageRouter** | catálogo de imagem e vídeo (374 modelos) | API pública |
+
+Cada coleta grava o **payload bruto no disco com sha256** e só cria observações se o
+conteúdo mudou — então `collect` pode rodar de hora em hora sem inflar nada. Todo número
+externo aponta para o arquivo de onde veio.
+
+```bash
+bun run collect all         # as três
+bun run collect deepswe     # uma só
+bun run sources             # o que já foi coletado e quando
+bun run benchmarks deepswe  # leaderboard externo no terminal
+bun run catalog:prices      # diff de preço entre as duas últimas fotografias
+```
+
+**Artificial Analysis** e **LLM Stats** ficam de fora: as duas devolvem `401` sem chave, e
+coletar sem autorização não é uma opção. Elas aparecem listadas no painel como pendentes,
+para que a ausência seja visível em vez de silenciosa.
+
+### O DeepSWE prova a tese do projeto
+
+O leaderboard agrupa por `harness + modelo + esforço de raciocínio` — a mesma unidade que o
+motor local usa. Nos dados coletados, `claude-opus-5` aparece assim:
+
+| esforço | pass@1 | custo médio |
+|---|---:|---:|
+| max | 0.7365 | $11.84 |
+| xhigh | 0.7315 | $9.07 |
+| high | 0.7283 | $6.08 |
+
+Meio ponto percentual de qualidade custa quase o dobro. Se o modelo fosse um ponto só no
+gráfico, essa pergunta não teria como ser feita.
+
+### Identidade não é reconciliada
+
+O DeepSWE diz `claude-opus-5`; o OpenRouter diz `anthropic/claude-opus-5`. O painel mostra
+o nome **da fonte** e uma coluna `≈ catálogo local` que é sugestão por nome normalizado —
+não afirmação de que são o mesmo release. Reconciliação com evidência é o próximo
+subprojeto; fingir que já existe seria fabricar comparação errada.
+
+Os números externos também **não se misturam** com os das suas suites: harness, tarefas e
+metodologia são outros. Ficam em telas separadas de propósito.
+
+---
+
 ## Painel
 
 `bun run dev` sobe a API em `:8787` e o painel Next.js em `:3000`.
@@ -222,15 +279,19 @@ Qualquer argumento extra passa direto para a CLI:
 O painel é **Next.js 16 + TypeScript + Tailwind + TanStack Query**, em `apps/dashboard/`. Ele
 fala com a API por rewrite (`/api/*` → FastAPI), então não há CORS nem URL de API no bundle.
 
-Três telas:
+Cinco telas:
 
-- **Leaderboard** — scatter qualidade × custo (custo cresce para a direita, melhor região é o
+- **Meus benchmarks** — scatter qualidade × custo (custo cresce para a direita, melhor região é o
   canto **superior esquerdo**, fronteira de Pareto destacada, configurações do mesmo modelo
   ligadas por linha, escala log opcional), ranking com cobertura do perfil e `config_hash`, e
   dimensões com desvio entre repetições;
 - **Execuções** — lista e detalhe: resposta, notas por métrica, justificativa do juiz,
   `request_id`, sha256 da resposta e caminho do artefato bruto;
-- **Revisão humana** — um item por vez, às cegas, com a rubrica ao lado.
+- **Revisão humana** — um item por vez, às cegas, com a rubrica ao lado;
+- **Benchmarks externos** — DeepSWE: scatter pass@1 × custo com Pareto e as configurações
+  do mesmo modelo ligadas por linha, mais a tabela com IC 95%, passos e tokens;
+- **Catálogo** — os 712 modelos coletados (texto, imagem e vídeo), com filtro, preços na
+  unidade certa de cada um, procedência de cada fonte e diff de preço entre fotografias.
 
 É read-only por decisão de design: suites e perfis moram em YAML versionado em git. A única
 rota de escrita é a da revisão humana. A porta `:8787` sozinha serve apenas JSON e um índice
@@ -245,7 +306,7 @@ resto recessivo.
 ## Desenvolvimento
 
 ```bash
-bun run check         # lint Python + 67 testes + lint/typecheck do painel
+bun run check         # lint Python + 81 testes + lint/typecheck do painel
 bun run test          # só os testes (nenhum toca a rede)
 bun run db:upgrade    # migrations
 ```

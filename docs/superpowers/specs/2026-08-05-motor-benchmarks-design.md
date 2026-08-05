@@ -21,7 +21,8 @@ métricas definidas pelo usuário e executá-los contra qualquer modelo de texto
 - Quatro famílias de métrica: telemetria, determinística, LLM-as-judge, revisão humana.
 - Agente interno com chave OpenRouter dedicada (DeepSeek V4 Flash pinado).
 - Modalidade texto, com contrato de adapter que permite acrescentar áudio/imagem/vídeo depois.
-- CLI completa + dashboard web de leitura.
+- CLI completa + painel Next.js de leitura.
+- Coleta de fontes públicas sem credencial, com procedência por artefato.
 - Perfis de peso versionados; nenhum ranking universal.
 - Catálogo mínimo do OpenRouter, só para estimar custo antes de executar.
 
@@ -130,7 +131,31 @@ Motivos de fechar em uma UI só:
 O custo assumido: sem `bun install` não há painel. A API continua utilizável sozinha (JSON +
 OpenAPI em `/docs`), e a CLI cobre o ciclo inteiro sem navegador.
 
-### 2.11 Suite imutável por versão
+### 2.11 Dados externos entram como observação, nunca como verdade reconciliada
+
+O painel coleta três fontes públicas sem credencial (OpenRouter, DeepSWE, ImageRouter).
+Quatro regras que o coletor não quebra:
+
+1. **Todo número aponta para um artefato bruto com sha256 no disco.** Sem isso, "de onde
+   veio esse valor?" não tem resposta — e é essa resposta que separa um observatório de
+   uma tabela.
+2. **Conteúdo idêntico não vira artefato novo.** `collect` é idempotente, então pode rodar
+   de hora em hora sem inflar disco nem duplicar observações.
+3. **O identificador da fonte é guardado sem tradução.** `claude-opus-5` (DeepSWE) e
+   `anthropic/claude-opus-5` (OpenRouter) permanecem strings distintas. A sugestão de
+   casamento é derivada na API e rotulada como sugestão — nunca gravada como identidade.
+   Reconciliação com evidência é o próximo subprojeto.
+4. **Fonte que exige credencial não é coletada.** Artificial Analysis e LLM Stats devolvem
+   401; ficam listadas como pendentes para que a ausência seja visível.
+
+Os números externos vivem em telas separadas dos resultados das suites próprias. Harness,
+tarefas e metodologia são outros — juntar as duas coisas no mesmo ranking seria a
+comparação injusta que o resto do design existe para evitar.
+
+Unidades não são convertidas à força: o ImageRouter cobra por geração, então as colunas de
+preço por token ficam vazias em vez de receberem um número inventado.
+
+### 2.12 Suite imutável por versão
 
 `spec_sha256` cobre `suite.yaml` + todos os casos + rubricas + system prompt. Mudou qualquer
 arquivo, mudou a metodologia — e a suite precisa de `version` nova. Medir uma execução com
@@ -158,7 +183,8 @@ suite.yaml ──compile──▶ matriz ──run──▶ attempts ──measu
 | `obsv.metrics` | telemetria, determinística, juiz, humana | usar a chave dos candidatos |
 | `obsv.scoring` | perfis, normalização, Pareto | executar ou medir |
 | `obsv.agent` | agente interno, chave dedicada | escrever em tabela canônica |
-| `obsv.catalog` | fotografia do catálogo do gateway | ser fonte de custo real |
+| `obsv.collect` | buscar fontes públicas, gravar artefato + sha256 | reconciliar identidade |
+| `obsv.catalog` | leitura do catálogo já coletado | tocar a rede |
 | `obsv.export` / `obsv.api` / `obsv.cli` | apresentação | conter regra de negócio |
 | `apps/dashboard` | painel de leitura (Next.js) | escrever, exceto na revisão humana |
 
@@ -168,9 +194,12 @@ Nota de implementação: os módulos vivem como subpacotes de uma distribuição
 
 ### Tabelas
 
-`suite_version`, `case_version`, `metric_def`, `execution_configuration`, `run`, `run_target`,
-`attempt`, `measurement_batch`, `measurement`, `human_review_task`, `score_profile_version`,
-`catalog_model_snapshot`.
+Motor local: `suite_version`, `case_version`, `metric_def`, `execution_configuration`, `run`,
+`run_target`, `attempt`, `measurement_batch`, `measurement`, `human_review_task`,
+`score_profile_version`.
+
+Fontes externas: `external_source`, `source_artifact`, `benchmark`, `benchmark_version`,
+`benchmark_observation`, `catalog_model_snapshot`.
 
 Chaves de integridade que carregam o design:
 
@@ -202,7 +231,7 @@ caminho + sha256.
 
 ## 5. Testes
 
-67 testes no Python, nenhum toca a rede. O painel é coberto por `tsc --noEmit` + ESLint e
+81 testes no Python, nenhum toca a rede. O painel é coberto por `tsc --noEmit` + ESLint e
 foi inspecionado visualmente em modo claro e escuro.
 
 - `test_hashing` — ordem de chaves, chave nula, sensibilidade a `reasoning_effort`.
@@ -214,12 +243,16 @@ foi inspecionado visualmente em modo claro e escuro.
 - `test_measure` — batches, idempotência, `--force`, cegueira do juiz, fila humana.
 - `test_scoring` — normalização por escala, inversão, Pareto, cobertura, versionamento de perfil.
 - `test_api_export` — endpoints, cegueira da fila de revisão, CSV/Markdown.
+- `test_collect` — coletores contra fixture: idempotência, artefato com hash, IC preservado,
+  preço por geração que não vira preço por token, atribuição registrada, HTTP de erro.
 
 ---
 
 ## 6. Próximos subprojetos
 
-1. **Coletores externos** — LLM Stats, Artificial Analysis, DeepSWE; identidade canônica e aliases.
+1. **Identidade canônica e aliases** — reconciliar `claude-opus-5` com `anthropic/claude-opus-5`
+   com evidência e fila de revisão. Hoje o casamento é sugestão rotulada.
+   Depois: LLM Stats e Artificial Analysis, assim que houver chave.
 2. **Modalidades de mídia** — TTS/ASR primeiro (mais próximo do uso de ensino de idiomas).
 3. **Harness agêntico** — avaliar o candidato executando ferramentas em múltiplos passos.
 4. **Snapshots e diff de mercado** — o "botão tirar fotografia" da spec original.
