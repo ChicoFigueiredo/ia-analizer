@@ -773,10 +773,10 @@ def serve_cmd(
     host: Annotated[str, typer.Option("--host")] = "127.0.0.1",
     port: Annotated[int, typer.Option("--port")] = 8787,
 ) -> None:
-    """Sobe a API de leitura + dashboard."""
+    """Sobe a API de leitura (JSON). O painel e o app Next.js em apps/dashboard."""
     import uvicorn
 
-    console.print(f"dashboard em http://{host}:{port}")
+    console.print(f"API em http://{host}:{port}  ·  painel: [bold]bun run dev[/]")
     uvicorn.run("obsv.api.app:api", host=host, port=port, log_level="info")
 
 

@@ -3,352 +3,68 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Observatório de modelos de IA</title>
+<title>Observatório de modelos de IA — API</title>
 <style>
-  :root {
-    --bg: #0f1115; --panel: #161a21; --line: #262c38; --fg: #e6e9ef;
-    --muted: #8b95a7; --accent: #5aa9ff; --good: #3fd68c; --warn: #f2b757; --bad: #ff6b6b;
-  }
-  @media (prefers-color-scheme: light) {
-    :root { --bg:#f6f7f9; --panel:#fff; --line:#e2e6ec; --fg:#12151a; --muted:#5d6675; }
-  }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg);
-    font:14px/1.55 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif; }
-  header { padding:16px 22px; border-bottom:1px solid var(--line);
-    display:flex; gap:16px; align-items:center; flex-wrap:wrap; background:var(--panel); }
-  h1 { font-size:16px; margin:0; font-weight:650; letter-spacing:-.01em; }
-  select, button, input { background:var(--bg); color:var(--fg); border:1px solid var(--line);
-    border-radius:7px; padding:6px 10px; font:inherit; }
-  button { cursor:pointer; }
-  button:hover { border-color:var(--accent); }
-  main { padding:22px; display:grid; gap:22px; max-width:1500px; }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; }
-  .panel h2 { margin:0 0 4px; font-size:13px; text-transform:uppercase;
-    letter-spacing:.08em; color:var(--muted); font-weight:600; }
-  .sub { color:var(--muted); font-size:12px; margin:0 0 14px; }
-  .scroll { overflow-x:auto; }
-  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
-  th,td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); white-space:nowrap; }
-  th { color:var(--muted); font-weight:600; font-size:12px; }
-  td.num, th.num { text-align:right; }
-  tr.sel td { background:rgba(90,169,255,.09); }
-  .tag { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px;
-    border:1px solid var(--line); color:var(--muted); }
-  .pareto { color:var(--good); font-weight:700; }
-  .warn { color:var(--warn); }
-  .bad { color:var(--bad); }
-  .muted { color:var(--muted); }
-  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
-  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
-  @media (max-width:1100px) { .grid2 { grid-template-columns:1fr; } }
-  pre { background:var(--bg); border:1px solid var(--line); border-radius:8px;
-    padding:12px; overflow:auto; max-height:340px; white-space:pre-wrap; margin:6px 0 0; }
-  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  .tabs { display:flex; gap:6px; margin-bottom:14px; }
-  .tabs button[aria-selected="true"] { border-color:var(--accent); color:var(--accent); }
-  .hidden { display:none; }
-  .banner { border-left:3px solid var(--warn); padding:8px 12px; margin:4px 0;
-    background:rgba(242,183,87,.07); border-radius:0 8px 8px 0; font-size:13px; }
-  svg text { fill:var(--muted); font-size:11px; }
+  :root { color-scheme: light dark;
+    --page:#f9f9f7; --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781;
+    --line:rgba(11,11,11,.10); --accent:#2a78d6; }
+  @media (prefers-color-scheme: dark) { :root {
+    --page:#0d0d0d; --surface:#1a1a19; --ink:#fff; --ink2:#c3c2b7; --muted:#898781;
+    --line:rgba(255,255,255,.10); --accent:#3987e5; } }
+  body { margin:0; background:var(--page); color:var(--ink); padding:48px 24px;
+    font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:760px; margin:0 auto; }
+  h1 { font-size:20px; margin:0 0 4px; letter-spacing:-.01em; }
+  p.lead { color:var(--ink2); margin:0 0 28px; }
+  section { background:var(--surface); border:1px solid var(--line);
+    border-radius:12px; padding:20px 22px; margin-bottom:18px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em;
+    color:var(--muted); margin:0 0 12px; font-weight:600; }
+  code, a.ep { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; }
+  ul { margin:0; padding-left:18px; }
+  li { margin:5px 0; color:var(--ink2); }
+  a { color:var(--accent); }
+  .cmd { display:block; background:var(--page); border:1px solid var(--line);
+    border-radius:8px; padding:10px 12px; margin:8px 0 0;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; }
 </style>
 </head>
 <body>
-<header>
-  <h1>Observatório de modelos de IA</h1>
-  <label class="row">execução
-    <select id="run"></select>
-  </label>
-  <label class="row">perfil de pesos
-    <select id="profile"><option value="">— nenhum (sem ranking) —</option></select>
-  </label>
-  <label class="row"><input type="checkbox" id="logx" /> custo em escala log</label>
-  <span id="health" class="muted mono"></span>
-</header>
-
 <main>
-  <div class="tabs">
-    <button data-tab="board" aria-selected="true">Leaderboard</button>
-    <button data-tab="attempts" aria-selected="false">Execuções</button>
-    <button data-tab="review" aria-selected="false">Revisão humana</button>
-  </div>
+  <h1>Observatório de modelos de IA — API</h1>
+  <p class="lead">Esta porta serve apenas JSON. O painel é um app Next.js separado.</p>
 
-  <!-- ------------------------------------------------------- leaderboard -->
-  <section id="tab-board">
-    <div id="warnings"></div>
-
-    <div class="panel">
-      <h2>Qualidade × custo</h2>
-      <p class="sub">Custo cresce para a direita, qualidade cresce para cima —
-        a melhor região é o canto <strong>superior esquerdo</strong>.
-        Verde = fronteira de Pareto.</p>
-      <div id="scatter"></div>
-    </div>
-
-    <div class="panel" style="margin-top:22px">
-      <h2>Ranking</h2>
-      <p class="sub" id="board-sub"></p>
-      <div class="scroll"><table id="board"></table></div>
-    </div>
-
-    <div class="panel" style="margin-top:22px">
-      <h2>Dimensões</h2>
-      <p class="sub">O total nunca vale sozinho. <span class="mono">±</span> é o desvio
-        entre repetições do mesmo caso — número alto significa resposta instável.</p>
-      <div class="scroll"><table id="dims"></table></div>
-    </div>
+  <section>
+    <h2>Abrir o painel</h2>
+    <p style="margin:0;color:var(--ink2)">Numa outra aba do terminal:</p>
+    <code class="cmd">bun run dev</code>
+    <p style="margin:10px 0 0;color:var(--ink2)">Sobe esta API e o painel juntos, em
+      <a href="http://127.0.0.1:3000">127.0.0.1:3000</a>. O painel fala com a API por
+      rewrite, então não há CORS nem URL de API no bundle.</p>
   </section>
 
-  <!-- ---------------------------------------------------------- attempts -->
-  <section id="tab-attempts" class="hidden">
-    <div class="grid2">
-      <div class="panel">
-        <h2>Execuções</h2>
-        <p class="sub">Clique numa linha para ver a resposta, as notas e a procedência.</p>
-        <div class="scroll" style="max-height:70vh"><table id="attempts"></table></div>
-      </div>
-      <div class="panel" id="detail"><h2>Detalhe</h2>
-        <p class="sub">Nenhuma execução selecionada.</p></div>
-    </div>
+  <section>
+    <h2>Endpoints de leitura</h2>
+    <ul>
+      <li><a class="ep" href="/api/health">/api/health</a> — versão, banco, modelo do juiz</li>
+      <li><a class="ep" href="/api/runs">/api/runs</a> — execuções</li>
+      <li><a class="ep" href="/api/profiles">/api/profiles</a> — perfis de peso no disco</li>
+      <li><code>/api/runs/{id}/leaderboard?profile=slug</code> — ranking, dimensões e Pareto</li>
+      <li><code>/api/runs/{id}/attempts</code> — execuções individuais</li>
+      <li><code>/api/attempts/{id}</code> — resposta, notas e procedência</li>
+      <li><code>/api/runs/{id}/review</code> — fila de revisão humana (às cegas)</li>
+      <li><a class="ep" href="/docs">/docs</a> — OpenAPI interativo</li>
+    </ul>
   </section>
 
-  <!-- ------------------------------------------------------------ review -->
-  <section id="tab-review" class="hidden">
-    <div class="panel">
-      <h2>Fila de revisão humana</h2>
-      <p class="sub">Avaliação às cegas: o nome do modelo não é mostrado, de propósito.</p>
-      <div id="review"></div>
-    </div>
+  <section>
+    <h2>Única rota de escrita</h2>
+    <ul>
+      <li><code>POST /api/review/{task_id}</code> — grava uma nota humana</li>
+    </ul>
+    <p style="margin:12px 0 0;color:var(--ink2)">Todo o resto é read-only por decisão de
+      design: suites e perfis moram em YAML versionado em git, não no banco.</p>
   </section>
 </main>
-
-<script>
-const $ = (s) => document.querySelector(s);
-const fmt = (v, d = 3) => (v === null || v === undefined) ? "—" : Number(v).toFixed(d);
-const money = (v) => v === null || v === undefined ? "—" : "$" + Number(v).toFixed(5);
-const esc = (s) => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-
-let state = { run: null, profile: "", board: null };
-
-async function get(url) { const r = await fetch(url); if (!r.ok) throw new Error(await r.text()); return r.json(); }
-
-// ------------------------------------------------------------------ boot
-(async function boot() {
-  const health = await get("/api/health");
-  $("#health").textContent = `juiz: ${health.judge_model}` +
-    (health.agent_key_configured ? "" : " · sem chave dedicada do agente");
-
-  const runs = await get("/api/runs");
-  $("#run").innerHTML = runs.map(r =>
-    `<option value="${r.id}">#${r.id} · ${esc(r.suite)} v${r.suite_version} · ${r.attempts_ok}/${r.attempts_total} ok · $${r.cost_usd.toFixed(4)}</option>`
-  ).join("");
-
-  const profiles = await get("/api/profiles");
-  $("#profile").innerHTML += profiles.map(p =>
-    `<option value="${p.slug}">${esc(p.name)} v${p.version}</option>`).join("");
-
-  if (runs.length) { state.run = runs[0].id; await reload(); }
-
-  $("#run").onchange = async (e) => { state.run = +e.target.value; await reload(); };
-  $("#profile").onchange = async (e) => { state.profile = e.target.value; await reload(); };
-  $("#logx").onchange = () => drawScatter();
-  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
-    document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
-    ["board", "attempts", "review"].forEach(t =>
-      $("#tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
-  });
-})();
-
-async function reload() {
-  const q = state.profile ? `?profile=${encodeURIComponent(state.profile)}` : "";
-  state.board = await get(`/api/runs/${state.run}/leaderboard${q}`);
-  renderWarnings(); renderBoard(); renderDims(); drawScatter();
-  renderAttempts(); renderReview();
-}
-
-// ----------------------------------------------------------- leaderboard
-function renderWarnings() {
-  $("#warnings").innerHTML = (state.board.warnings || [])
-    .map(w => `<div class="banner">${esc(w)}</div>`).join("");
-}
-
-function renderBoard() {
-  const b = state.board;
-  $("#board-sub").innerHTML = b.profile
-    ? `Ordenado pelo perfil <strong>${esc(b.profile)} v${b.profile_version}</strong>.`
-    : `Sem perfil de pesos — nenhuma ordenação por qualidade foi aplicada.`;
-
-  const head = `<tr><th>#</th><th>alvo</th><th>modelo</th><th class="num">score</th>
-    <th class="num">cobertura</th><th class="num">custo médio</th><th class="num">latência</th>
-    <th class="num">ok/erro</th><th>Pareto</th><th>config_hash</th></tr>`;
-  const rows = b.entries.map((e, i) => `<tr>
-      <td>${i + 1}</td><td>${esc(e.label)}</td><td class="mono">${esc(e.model_slug)}</td>
-      <td class="num">${fmt(e.composite)}</td>
-      <td class="num ${e.coverage !== null && e.coverage < 1 ? "warn" : ""}">${e.coverage === null ? "—" : (e.coverage * 100).toFixed(0) + "%"}</td>
-      <td class="num">${money(e.cost_usd_mean)}</td>
-      <td class="num">${e.latency_ms_mean ? (e.latency_ms_mean / 1000).toFixed(1) + "s" : "—"}</td>
-      <td class="num">${e.attempts_ok}/<span class="${e.attempts_error ? "bad" : ""}">${e.attempts_error}</span></td>
-      <td class="pareto">${e.pareto ? "●" : ""}</td>
-      <td class="mono muted">${e.config_hash.slice(0, 12)}</td></tr>`).join("");
-  $("#board").innerHTML = head + rows;
-}
-
-function renderDims() {
-  const b = state.board;
-  const keys = [...new Set(b.entries.flatMap(e => Object.keys(e.metrics)))].sort();
-  const head = `<tr><th>métrica</th><th>tipo</th>` +
-    b.entries.map(e => `<th class="num">${esc(e.label)}</th>`).join("") + `</tr>`;
-  const rows = keys.map(k => {
-    const any = b.entries.map(e => e.metrics[k]).find(Boolean);
-    return `<tr><td>${esc(k)}</td><td><span class="tag">${esc(any?.measurer_type ?? "")}</span></td>` +
-      b.entries.map(e => {
-        const m = e.metrics[k];
-        if (!m || m.mean === null) return `<td class="num muted">sem dado</td>`;
-        const sd = m.repeat_stdev ? ` <span class="muted">±${m.repeat_stdev.toFixed(2)}</span>` : "";
-        return `<td class="num">${fmt(m.mean)}${sd}</td>`;
-      }).join("") + `</tr>`;
-  }).join("");
-  $("#dims").innerHTML = head + rows;
-}
-
-// --------------------------------------------------------------- scatter
-function drawScatter() {
-  const entries = (state.board?.entries || [])
-    .filter(e => e.composite !== null && e.cost_usd_mean !== null && e.cost_usd_mean > 0);
-  if (!entries.length) {
-    $("#scatter").innerHTML = `<p class="muted">Sem pontos: é preciso um perfil de pesos
-      e custo medido para posicionar os alvos.</p>`;
-    return;
-  }
-  const W = 900, H = 380, P = { t: 20, r: 30, b: 44, l: 56 };
-  const useLog = $("#logx").checked;
-  const tx = (v) => useLog ? Math.log10(v) : v;
-  const xs = entries.map(e => tx(e.cost_usd_mean));
-  let [x0, x1] = [Math.min(...xs), Math.max(...xs)];
-  if (x0 === x1) { x0 -= 1; x1 += 1; }
-  const pad = (x1 - x0) * 0.12; x0 -= pad; x1 += pad;
-
-  const X = (v) => P.l + (tx(v) - x0) / (x1 - x0) * (W - P.l - P.r);
-  const Y = (v) => H - P.b - v * (H - P.t - P.b);
-
-  const grid = [0, .25, .5, .75, 1].map(v => `
-    <line x1="${P.l}" y1="${Y(v)}" x2="${W - P.r}" y2="${Y(v)}"
-      stroke="var(--line)" stroke-dasharray="3 4"/>
-    <text x="${P.l - 10}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`).join("");
-
-  const ticks = [0, .5, 1].map(f => {
-    const raw = useLog ? Math.pow(10, x0 + f * (x1 - x0)) : x0 + f * (x1 - x0);
-    return `<text x="${P.l + f * (W - P.l - P.r)}" y="${H - 16}" text-anchor="middle">$${raw.toFixed(5)}</text>`;
-  }).join("");
-
-  // Liga configurações do mesmo modelo: é assim que se lê "esforço alto compensa?"
-  const byModel = {};
-  entries.forEach(e => (byModel[e.model_slug] ??= []).push(e));
-  const links = Object.values(byModel).filter(g => g.length > 1).map(g => {
-    const pts = g.slice().sort((a, b) => a.cost_usd_mean - b.cost_usd_mean)
-      .map(e => `${X(e.cost_usd_mean)},${Y(e.composite)}`).join(" ");
-    return `<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-opacity=".35" stroke-width="1.5"/>`;
-  }).join("");
-
-  const points = entries.map(e => `
-    <g><circle cx="${X(e.cost_usd_mean)}" cy="${Y(e.composite)}" r="7"
-        fill="${e.pareto ? "var(--good)" : "var(--accent)"}" fill-opacity=".85"
-        stroke="var(--panel)" stroke-width="2"><title>${esc(e.label)} — ${esc(e.model_slug)}
-score ${fmt(e.composite)} · custo médio ${money(e.cost_usd_mean)}${e.pareto ? " · Pareto" : ""}
-config ${e.config_hash.slice(0, 12)}</title></circle>
-      <text x="${X(e.cost_usd_mean) + 11}" y="${Y(e.composite) + 4}">${esc(e.label)}</text></g>`).join("");
-
-  $("#scatter").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">
-    ${grid}${ticks}${links}${points}
-    <text x="${P.l}" y="${P.t - 6}">↑ melhor</text>
-    <text x="${W - P.r}" y="${H - 2}" text-anchor="end">custo médio por resposta →</text>
-  </svg>`;
-}
-
-// -------------------------------------------------------------- attempts
-async function renderAttempts() {
-  const rows = await get(`/api/runs/${state.run}/attempts`);
-  const head = `<tr><th>#</th><th>alvo</th><th>caso</th><th class="num">rep</th>
-    <th>status</th><th class="num">custo</th><th class="num">latência</th><th>servido por</th></tr>`;
-  $("#attempts").innerHTML = head + rows.map(a => `<tr data-id="${a.id}">
-      <td>${a.id}</td><td>${esc(a.target)}</td><td>${esc(a.case)}</td>
-      <td class="num">${a.repeat}</td>
-      <td class="${a.status === "ok" ? "" : "bad"}">${a.status}</td>
-      <td class="num">${money(a.cost_usd)}</td>
-      <td class="num">${a.latency_ms ? (a.latency_ms / 1000).toFixed(1) + "s" : "—"}</td>
-      <td class="mono muted">${esc(a.provider || "")}</td></tr>`).join("");
-
-  $("#attempts").querySelectorAll("tr[data-id]").forEach(tr => tr.onclick = async () => {
-    $("#attempts").querySelectorAll("tr").forEach(x => x.classList.remove("sel"));
-    tr.classList.add("sel");
-    showDetail(await get(`/api/attempts/${tr.dataset.id}`));
-  });
-}
-
-function showDetail(d) {
-  const t = d.telemetry;
-  const measurements = d.measurements.map(m => `
-    <tr><td>${esc(m.metric)}</td><td><span class="tag">${esc(m.type)}</span></td>
-      <td class="num">${m.value === null ? (m.error ? "erro" : "—") : fmt(m.value)}</td>
-      <td class="mono muted">${esc(m.ref)}</td>
-      <td class="muted">${esc(m.justification || m.error || "")}</td>
-      <td class="mono muted">${esc(m.methodology_sha256 || "")}</td></tr>`).join("");
-
-  $("#detail").innerHTML = `
-    <h2>Execução #${d.id} · ${esc(d.target)}</h2>
-    <p class="sub mono">pedido: ${esc(d.config.model)} · servido: ${esc(d.model_served || "?")}
-      ${d.provider ? "· " + esc(d.provider) : ""}</p>
-    <div class="row muted mono" style="margin-bottom:10px">
-      <span>${money(t.cost_usd)}</span><span>${t.latency_ms ? (t.latency_ms / 1000).toFixed(1) + "s" : "—"}</span>
-      <span>in ${t.input_tokens ?? "—"}</span><span>out ${t.output_tokens ?? "—"}</span>
-      ${t.reasoning_tokens ? `<span>reasoning ${t.reasoning_tokens}</span>` : ""}
-      <span>retries ${t.retries}</span></div>
-    <h2>Caso</h2>
-    <pre>${esc(d.case_payload.prompt || JSON.stringify(d.case_payload.messages, null, 2))}</pre>
-    <h2 style="margin-top:14px">Resposta</h2>
-    <pre>${esc(d.response_text)}</pre>
-    <h2 style="margin-top:14px">Notas</h2>
-    <div class="scroll"><table><tr><th>métrica</th><th>tipo</th><th class="num">valor</th>
-      <th>quem mediu</th><th>justificativa / erro</th><th>metodologia</th></tr>${measurements}</table></div>
-    <h2 style="margin-top:14px">Procedência</h2>
-    <p class="mono muted">config_hash ${esc(d.config_hash)}<br/>
-      request_id ${esc(d.request_id || "—")}<br/>
-      sha256 da resposta ${esc((d.response_sha256 || "").slice(0, 24))}<br/>
-      artefato bruto ${esc(d.artifact_path || "—")}</p>`;
-}
-
-// ---------------------------------------------------------------- review
-async function renderReview() {
-  const tasks = await get(`/api/runs/${state.run}/review`);
-  if (!tasks.length) { $("#review").innerHTML = `<p class="muted">Fila vazia.</p>`; return; }
-  $("#review").innerHTML = tasks.map(t => `
-    <div class="panel" style="margin-bottom:14px" data-task="${t.task_id}">
-      <div class="row"><span class="tag">${esc(t.metric)}</span>
-        <span class="muted mono">caso ${esc(t.case)}</span></div>
-      <h2 style="margin-top:12px">Resposta (autor oculto)</h2>
-      <pre>${esc(t.response_text)}</pre>
-      ${t.rubric ? `<details><summary class="muted">rubrica</summary><pre>${esc(t.rubric)}</pre></details>` : ""}
-      <div class="row" style="margin-top:12px">
-        <input type="number" step="0.5" min="${t.scale?.min ?? 0}" max="${t.scale?.max ?? 1}"
-          placeholder="nota ${t.scale ? t.scale.min + "–" + t.scale.max : ""}" style="width:140px" />
-        <input type="text" placeholder="justificativa (opcional)" style="flex:1;min-width:220px" />
-        <button>gravar</button><span class="muted"></span>
-      </div></div>`).join("");
-
-  $("#review").querySelectorAll("[data-task]").forEach(card => {
-    const [score, just] = card.querySelectorAll("input");
-    const status = card.querySelector("span.muted:last-of-type");
-    card.querySelector("button").onclick = async () => {
-      if (score.value === "") { status.textContent = "informe uma nota"; return; }
-      const res = await fetch(`/api/review/${card.dataset.task}`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ score: +score.value, justification: just.value || null })
-      });
-      status.textContent = res.ok ? "gravado" : "erro: " + (await res.text()).slice(0, 120);
-      if (res.ok) { card.style.opacity = .45; card.querySelector("button").disabled = true; }
-    };
-  });
-}
-</script>
 </body>
 </html>
