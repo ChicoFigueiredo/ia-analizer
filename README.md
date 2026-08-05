@@ -14,13 +14,16 @@ suite.yaml ──plan──▶ matriz ──run──▶ respostas ──measure
 
 ## Instalação
 
+Precisa de [uv](https://docs.astral.sh/uv/) (Python) e [bun](https://bun.sh) (painel).
+
 ```bash
-uv venv --python 3.12
-uv pip install -e ".[dev]"
-cp .env.example .env       # preencha as duas chaves
-obsv init                  # cria data/ e aplica as migrations
-obsv catalog sync          # baixa preços/contexto para estimar custo
+bun run setup              # venv + deps do painel + migrations + .env
+# preencha as duas chaves no .env
+bun run catalog:sync       # baixa preços/contexto para estimar custo
 ```
+
+`bun run` é a porta de entrada de tudo: os scripts embrulham a CLI Python, então
+você não precisa lembrar de ativar venv nem de qual binário chamar.
 
 ### As duas chaves
 
@@ -38,19 +41,22 @@ que são puladas com aviso.
 ## Ciclo completo
 
 ```bash
-obsv suite validate benchmarks/exemplo-ptbr            # valida sem gastar nada
-obsv plan benchmarks/exemplo-ptbr \
+bun run suite:validate benchmarks/exemplo-ptbr         # valida sem gastar nada
+bun run bench:plan benchmarks/exemplo-ptbr \
      -t benchmarks/exemplo-ptbr/targets.yaml           # mostra a matriz e o custo estimado
-obsv run 1 --budget 0.50                               # executa (seguro repetir)
-obsv measure 1                                         # mede (não rechama os candidatos)
-obsv review next 1                                     # pontua às cegas o que é humano
-obsv score 1 -p benchmarks/profiles/conversa-aluno.yaml
-obsv export 1 --format md
-obsv serve                                             # dashboard em :8787
+bun run bench:run 1 --budget 0.50                      # executa (seguro repetir)
+bun run bench:measure 1                                # mede (não rechama os candidatos)
+bun run review:next 1                                  # pontua às cegas o que é humano
+bun run bench:score 1 -p benchmarks/profiles/conversa-aluno.yaml
+bun run bench:export 1 --format md
+bun run dev                                            # API + painel juntos
 ```
 
-`obsv run` só toca em execuções pendentes. Se cair no caso 300 de 800, rodar de novo continua
-de onde parou e não cobra duas vezes.
+`bun run demo` faz esse ciclo inteiro na suite de exemplo, pedindo confirmação
+antes de gastar.
+
+`bench:run` só toca em execuções pendentes. Se cair no caso 300 de 800, rodar de
+novo continua de onde parou e não cobra duas vezes.
 
 ---
 
@@ -103,7 +109,7 @@ metrics:
     scale: {min: 0, max: 4}
 ```
 
-`obsv checks` lista os checadores embutidos. Um check próprio recebe o contexto e devolve
+`bun run checks` lista os checadores embutidos. Um check próprio recebe o contexto e devolve
 `bool`, número ou `dict`:
 
 ```python
@@ -183,42 +189,65 @@ Cada recusa existe para evitar um número sem procedência:
 
 ## Comandos
 
-| Comando | O que faz |
-|---|---|
-| `obsv init` / `obsv db upgrade` | prepara banco e migrations |
-| `obsv catalog sync` / `catalog prices` | fotografia do catálogo e diff de preço |
-| `obsv suite validate` / `suite list` | valida sem gastar |
-| `obsv plan` | compila a matriz e estima custo |
-| `obsv run` | executa os pendentes |
-| `obsv measure` | mede (só o juiz custa) |
-| `obsv review list/next/score` | fila de revisão humana |
-| `obsv score` | leaderboard sob um perfil |
-| `obsv export` | md, csv, attempts, measurements |
-| `obsv runs` / `obsv checks` | listagens |
-| `obsv serve` | dashboard de leitura |
+| `bun run …` | CLI equivalente | O que faz |
+|---|---|---|
+| `setup` | — | venv, deps do painel, migrations, `.env` |
+| `dev` | — | sobe API (`:8787`) e painel (`:3000`) juntos |
+| `demo` | — | ciclo inteiro na suite de exemplo, com confirmação |
+| `api` / `panel` | — | sobe só a API / só o painel |
+| `db:upgrade` / `db:current` | `obsv db …` | migrations |
+| `catalog:sync` / `catalog:prices` | `obsv catalog …` | fotografia do catálogo e diff de preço |
+| `suite:validate` / `suite:list` | `obsv suite …` | valida sem gastar |
+| `checks` | `obsv checks` | lista os checadores embutidos |
+| `bench:plan` | `obsv plan` | compila a matriz e estima custo |
+| `bench:run` | `obsv run` | executa os pendentes |
+| `bench:measure` | `obsv measure` | mede (só o juiz custa) |
+| `bench:score` | `obsv score` | leaderboard sob um perfil |
+| `bench:export` | `obsv export` | md, csv, attempts, measurements |
+| `bench:runs` | `obsv runs` | lista execuções |
+| `review:list` / `review:next` | `obsv review …` | fila de revisão humana |
+| `test` / `lint` / `fmt` | — | pytest e ruff |
+| `panel:build` / `panel:lint` | — | build e checagem do painel |
+| `check` | — | lint + testes + painel, tudo de uma vez |
+
+Qualquer argumento extra passa direto para a CLI:
+`bun run bench:run 3 --budget 0.50 -c 8`.
 
 ---
 
-## Dashboard
+## Painel
 
-`obsv serve` sobe em `http://127.0.0.1:8787`:
+`bun run dev` sobe a API em `:8787` e o painel Next.js em `:3000`.
 
-- leaderboard com cobertura do perfil e `config_hash` de cada alvo;
-- scatter qualidade × custo — custo cresce para a direita, melhor região é o canto **superior
-  esquerdo**, fronteira de Pareto em verde, configurações do mesmo modelo ligadas por linha;
-- dimensões com desvio entre repetições;
-- detalhe de cada execução: resposta, notas, justificativa do juiz, `request_id`, sha256 e
-  caminho do artefato bruto;
-- fila de revisão humana às cegas (única tela que escreve).
+O painel é **Next.js 16 + TypeScript + Tailwind + TanStack Query**, em `apps/dashboard/`. Ele
+fala com a API por rewrite (`/api/*` → FastAPI), então não há CORS nem URL de API no bundle.
+
+Três telas:
+
+- **Leaderboard** — scatter qualidade × custo (custo cresce para a direita, melhor região é o
+  canto **superior esquerdo**, fronteira de Pareto destacada, configurações do mesmo modelo
+  ligadas por linha, escala log opcional), ranking com cobertura do perfil e `config_hash`, e
+  dimensões com desvio entre repetições;
+- **Execuções** — lista e detalhe: resposta, notas por métrica, justificativa do juiz,
+  `request_id`, sha256 da resposta e caminho do artefato bruto;
+- **Revisão humana** — um item por vez, às cegas, com a rubrica ao lado.
+
+É read-only por decisão de design: suites e perfis moram em YAML versionado em git. A única
+rota de escrita é a da revisão humana. A porta `:8787` sozinha serve apenas JSON e um índice
+dos endpoints.
+
+O scatter é SVG próprio, sem biblioteca de gráfico: a paleta foi validada pelo verificador de
+contraste/CVD e o gráfico usa uma cor de série só, com a fronteira de Pareto em destaque e o
+resto recessivo.
 
 ---
 
 ## Desenvolvimento
 
 ```bash
-pytest                # 66 testes, nenhum toca a rede
-ruff check . && ruff format --check .
-alembic upgrade head
+bun run check         # lint Python + 67 testes + lint/typecheck do painel
+bun run test          # só os testes (nenhum toca a rede)
+bun run db:upgrade    # migrations
 ```
 
 Design completo em [`docs/superpowers/specs/2026-08-05-motor-benchmarks-design.md`](docs/superpowers/specs/2026-08-05-motor-benchmarks-design.md).

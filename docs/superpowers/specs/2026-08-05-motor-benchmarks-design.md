@@ -111,7 +111,26 @@ o sistema diz isso. Tratar ausência como zero produziria ranking errado sem avi
 O prompt do juiz nunca contém o nome do modelo, e a fila de revisão humana (CLI e API) também
 não. Há teste automatizado verificando que nenhum marcador de fabricante vaza para o prompt.
 
-### 2.10 Suite imutável por versão
+### 2.10 O painel é um app Next.js separado
+
+A primeira entrega serviu uma página HTML direto do FastAPI. Funcionava, mas divergia do
+design acordado e criava duas UIs para manter. O painel agora é `apps/dashboard/` — Next.js 16
++ TypeScript + Tailwind + TanStack Query — e a página servida pelo FastAPI foi reduzida a um
+índice dos endpoints.
+
+Motivos de fechar em uma UI só:
+
+- toda feature nova custaria o dobro, e a segunda cópia envelheceria primeiro;
+- o painel Next fala com a API por rewrite (`/api/*`), então não há CORS nem URL de API no
+  bundle do cliente;
+- o gráfico é SVG próprio, sem biblioteca: a paleta passou pelo verificador de contraste/CVD,
+  e o scatter usa uma cor de série só com a fronteira de Pareto em destaque — evita o teto de
+  três séries que o pairlist all-pairs impõe a formas de dispersão.
+
+O custo assumido: sem `bun install` não há painel. A API continua utilizável sozinha (JSON +
+OpenAPI em `/docs`), e a CLI cobre o ciclo inteiro sem navegador.
+
+### 2.11 Suite imutável por versão
 
 `spec_sha256` cobre `suite.yaml` + todos os casos + rubricas + system prompt. Mudou qualquer
 arquivo, mudou a metodologia — e a suite precisa de `version` nova. Medir uma execução com
@@ -141,6 +160,7 @@ suite.yaml ──compile──▶ matriz ──run──▶ attempts ──measu
 | `obsv.agent` | agente interno, chave dedicada | escrever em tabela canônica |
 | `obsv.catalog` | fotografia do catálogo do gateway | ser fonte de custo real |
 | `obsv.export` / `obsv.api` / `obsv.cli` | apresentação | conter regra de negócio |
+| `apps/dashboard` | painel de leitura (Next.js) | escrever, exceto na revisão humana |
 
 Nota de implementação: os módulos vivem como subpacotes de uma distribuição única
 (`src/obsv/*`) em vez de dez pacotes distribuíveis. As fronteiras são as mesmas; o empacotamento
@@ -182,7 +202,8 @@ caminho + sha256.
 
 ## 5. Testes
 
-66 testes, nenhum toca a rede.
+67 testes no Python, nenhum toca a rede. O painel é coberto por `tsc --noEmit` + ESLint e
+foi inspecionado visualmente em modo claro e escuro.
 
 - `test_hashing` — ordem de chaves, chave nula, sensibilidade a `reasoning_effort`.
 - `test_authoring` — carga da suite de exemplo, manifesto, erros de validação.
