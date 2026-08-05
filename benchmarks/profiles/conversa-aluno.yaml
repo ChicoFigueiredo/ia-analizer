@@ -1,0 +1,19 @@
+# Perfil de pesos: define o que "melhor" significa PARA ESTE uso.
+# Nao existe ranking universal. Trocar peso exige incrementar `version` -
+# isso impede que um ranking antigo seja reescrito silenciosamente.
+
+profile: conversa-aluno
+name: Conversa com aluno iniciante
+version: 1
+description: >
+  Prioriza qualidade didatica e naturalidade. Custo e latencia pesam, mas nao
+  decidem: um professor barato que ensina mal nao serve.
+
+weights:
+  didatica: 0.30
+  naturalidade: 0.20
+  responde-em-portugues: 0.15
+  sem-jargao-gramatical: 0.10
+  tamanho-adequado: 0.05
+  latencia: 0.10
+  custo: 0.10

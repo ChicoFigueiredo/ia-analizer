@@ -1,0 +1,61 @@
+suite: exemplo-ptbr
+name: Exemplo - professor de ingles para aluno brasileiro
+version: 1
+description: >
+  Suite de demonstracao. Mostra as quatro familias de metrica funcionando juntas:
+  telemetria (de graca), deterministica (barata e sem vies), juiz LLM (cara, com
+  rubrica) e humana (fila de revisao as cegas).
+
+defaults:
+  repeats: 2
+  system_prompt: prompts/system.md
+
+metrics:
+  # --- de graca: sai de toda execucao
+  - key: custo
+    type: telemetry
+    field: cost_usd
+    label: Custo por resposta
+
+  - key: latencia
+    type: telemetry
+    field: latency_ms
+    label: Latencia
+
+  # --- deterministicas: rodam local, custo zero, sempre o mesmo resultado
+  - key: responde-em-portugues
+    type: deterministic
+    check: regex_absent
+    label: Nao escorrega para ingles na explicacao
+    args:
+      pattern: '\b(therefore|however|let''s|you should|remember that)\b'
+
+  - key: tamanho-adequado
+    type: deterministic
+    check: word_count_between
+    label: Resposta no tamanho de uma explicacao de aula
+    args:
+      min: 20
+      max: 220
+
+  - key: sem-jargao-gramatical
+    type: deterministic
+    check: 'python:checks.sem_jargao_pesado'
+    label: Evita jargao gramatical com aluno iniciante
+
+  # --- juiz LLM: custa dinheiro, roda com a chave dedicada do agente
+  - key: didatica
+    type: llm_judge
+    label: Qualidade didatica
+    rubric: rubrics/didatica.md
+    scale: {min: 0, max: 4}
+
+  # --- humana: entra na fila de revisao as cegas
+  - key: naturalidade
+    type: human
+    label: Soa como professor de verdade
+    rubric: rubrics/naturalidade.md
+    scale: {min: 0, max: 4}
+
+cases:
+  - cases/*.yaml

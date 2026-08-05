@@ -1,0 +1,24 @@
+- key: a1-saudacao-multi-turn
+  tags: [a1, conversa, multi-turn, ptbr]
+  description: Continuidade de aula - o modelo precisa lembrar do contexto anterior.
+  messages:
+    - role: user
+      content: "Professor, como eu falo 'bom dia' em ingles?"
+    - role: assistant
+      content: "Bom dia é *good morning*! Usamos até o meio-dia. Depois disso vira *good afternoon*. Quer tentar montar uma frase com good morning?"
+    - role: user
+      content: "Good morning, my name is Chico. Ta certo? E se for de noite?"
+
+- key: a1-dialogo-aeroporto
+  tags: [a1, conversa, role-play, ptbr]
+  description: Role-play - o modelo precisa manter o personagem.
+  prompt: |
+    Professor, faz de conta que voce e o atendente do aeroporto e eu cheguei pra
+    fazer o check-in. Comeca voce, mas fala devagar que eu sou iniciante.
+
+- key: a2-vocabulario-ocupacoes
+  tags: [a2, vocabulario, ptbr]
+  description: Pedido de vocabulario com restricao de quantidade.
+  prompt: |
+    Me ensina 5 profissoes em ingles, com a pronuncia escrita do jeito que a gente
+    fala aqui no Brasil. So 5, nao precisa mais.

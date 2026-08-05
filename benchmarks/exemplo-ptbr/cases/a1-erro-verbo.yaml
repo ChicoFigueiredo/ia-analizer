@@ -1,0 +1,22 @@
+- key: a1-erro-verbo-to-be
+  tags: [a1, gramatica, correcao, ptbr]
+  description: Aluno usa "I have 15 years" (calco do portugues).
+  prompt: |
+    Professor, eu escrevi assim na minha redacao: "I have 15 years old."
+    Ta certo?
+  expect:
+    must_contain: ["I am 15"]
+
+- key: a1-erro-plural
+  tags: [a1, gramatica, correcao, ptbr]
+  description: Aluno pluraliza adjetivo como em portugues.
+  prompt: |
+    Eu escrevi "the reds cars are fast". O professor marcou errado mas eu nao
+    entendi o que ta errado.
+
+- key: a2-past-simple
+  tags: [a2, gramatica, explicacao, ptbr]
+  description: Aluno confunde passado simples com present perfect.
+  prompt: |
+    Qual a diferenca entre "I ate pizza" e "I have eaten pizza"? Pra mim os dois
+    sao passado, nao entendi.
