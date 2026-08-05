@@ -1,0 +1,42 @@
+{
+  "name": "ia-analizer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Observatorio local de modelos de IA - motor de benchmarks proprios",
+  "scripts": {
+    "setup": "bash scripts/setup.sh",
+    "dev": "bash scripts/dev.sh",
+
+    "api": "bash scripts/api.sh",
+    "panel": "cd apps/dashboard && bun run dev",
+    "panel:build": "cd apps/dashboard && bun run build",
+    "panel:start": "cd apps/dashboard && bun run start",
+    "panel:lint": "cd apps/dashboard && bun run lint",
+
+    "obsv": "bash scripts/obsv.sh",
+    "db:upgrade": "bash scripts/obsv.sh db upgrade",
+    "db:current": "bash scripts/obsv.sh db current",
+    "catalog:sync": "bash scripts/obsv.sh catalog sync",
+    "catalog:prices": "bash scripts/obsv.sh catalog prices",
+
+    "suite:validate": "bash scripts/obsv.sh suite validate",
+    "suite:list": "bash scripts/obsv.sh suite list",
+    "checks": "bash scripts/obsv.sh checks",
+
+    "bench:plan": "bash scripts/obsv.sh plan",
+    "bench:run": "bash scripts/obsv.sh run",
+    "bench:measure": "bash scripts/obsv.sh measure",
+    "bench:score": "bash scripts/obsv.sh score",
+    "bench:export": "bash scripts/obsv.sh export",
+    "bench:runs": "bash scripts/obsv.sh runs",
+    "review:list": "bash scripts/obsv.sh review list",
+    "review:next": "bash scripts/obsv.sh review next",
+
+    "demo": "bash scripts/demo.sh",
+
+    "test": "bash scripts/py.sh pytest -q",
+    "lint": "bash scripts/py.sh ruff check . && bash scripts/py.sh ruff format --check .",
+    "fmt": "bash scripts/py.sh ruff format . && bash scripts/py.sh ruff check --fix .",
+    "check": "bun run lint && bun run test && bun run panel:lint"
+  }
+}
