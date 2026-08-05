@@ -1,0 +1,154 @@
+export type MetricSummary = {
+  metric_key: string;
+  measurer_type: string;
+  higher_is_better: boolean;
+  /** Campo de telemetria de origem (cost_usd, latency_ms...), quando houver. */
+  unit: string | null;
+  n: number;
+  mean: number | null;
+  stdev: number | null;
+  repeat_stdev: number | null;
+  scale_min: number | null;
+  scale_max: number | null;
+  normalized: number | null;
+  errors: number;
+  pass_rate: number | null;
+};
+
+export type LeaderboardEntry = {
+  label: string;
+  model_slug: string;
+  config_hash: string;
+  execution_configuration_id: number;
+  attempts_ok: number;
+  attempts_error: number;
+  cost_usd_total: number;
+  cost_usd_mean: number | null;
+  latency_ms_mean: number | null;
+  ttft_ms_mean: number | null;
+  metrics: Record<string, MetricSummary>;
+  composite: number | null;
+  coverage: number | null;
+  missing_metrics: string[];
+  pareto: boolean;
+  cost_per_success: number | null;
+};
+
+export type Leaderboard = {
+  run_id: number;
+  suite: string;
+  suite_version: number;
+  profile: string | null;
+  profile_version: number | null;
+  batches_used: Record<string, number>;
+  warnings: string[];
+  entries: LeaderboardEntry[];
+};
+
+export type RunSummary = {
+  id: number;
+  suite: string;
+  suite_version: number;
+  suite_sha256: string;
+  status: string;
+  repeats: number;
+  attempts_total: number;
+  attempts_ok: number;
+  cost_usd: number;
+  estimated_cost_usd: number | null;
+  pending_review: number;
+  created_at: string;
+  notes: string | null;
+};
+
+export type Profile = {
+  slug: string;
+  name: string;
+  version: number;
+  weights: Record<string, number>;
+  path: string;
+};
+
+export type Health = {
+  version: string;
+  db: string;
+  judge_model: string;
+  agent_key_configured: boolean;
+  warnings: string[];
+};
+
+export type AttemptRow = {
+  id: number;
+  target: string;
+  model_requested: string;
+  model_served: string | null;
+  provider: string | null;
+  case: string;
+  tags: string[];
+  repeat: number;
+  status: string;
+  cost_usd: number | null;
+  latency_ms: number | null;
+  ttft_ms: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  reasoning_tokens: number | null;
+  error_type: string | null;
+};
+
+export type AttemptMeasurement = {
+  metric: string;
+  type: string;
+  ref: string;
+  value: number | null;
+  passed: boolean | null;
+  justification: string | null;
+  evidence: Record<string, unknown>;
+  error: string | null;
+  batch: number;
+  batch_kind: string | null;
+  methodology_sha256: string | null;
+};
+
+export type AttemptDetail = {
+  id: number;
+  run_id: number;
+  target: string;
+  config_hash: string;
+  config: Record<string, unknown> & { model?: string };
+  case: string;
+  case_payload: {
+    prompt?: string;
+    messages?: { role: string; content: string }[];
+    tags?: string[];
+  };
+  system_prompt: string | null;
+  response_text: string | null;
+  reasoning_text: string | null;
+  response_sha256: string | null;
+  artifact_path: string | null;
+  request_id: string | null;
+  model_served: string | null;
+  provider: string | null;
+  telemetry: {
+    cost_usd: number | null;
+    latency_ms: number | null;
+    ttft_ms: number | null;
+    input_tokens: number | null;
+    output_tokens: number | null;
+    reasoning_tokens: number | null;
+    retries: number;
+    finish_reason: string | null;
+  };
+  measurements: AttemptMeasurement[];
+};
+
+export type ReviewTask = {
+  task_id: number;
+  metric: string;
+  case: string;
+  case_payload: { prompt?: string; messages?: { role: string; content: string }[] };
+  response_text: string | null;
+  rubric: string | null;
+  scale: { min: number; max: number } | null;
+};
