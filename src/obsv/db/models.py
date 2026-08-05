@@ -364,3 +364,155 @@ class CatalogModelSnapshot(Base):
         UniqueConstraint("source", "model_slug", "observed_at", name="uq_catalog_obs"),
         Index("ix_catalog_slug_time", "model_slug", "observed_at"),
     )
+
+
+# ------------------------------------------------------- fontes externas
+
+
+class ExternalSource(Base):
+    """Uma fonte publica de dados.
+
+    Guardar termos e atribuicao junto do dado nao e burocracia: varias fontes
+    exigem credito visivel, e sem isso o painel viraria uso indevido.
+    """
+
+    __tablename__ = "external_source"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(240), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    base_url: Mapped[str | None] = mapped_column(Text)
+    terms_url: Mapped[str | None] = mapped_column(Text)
+    attribution_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    attribution_text: Mapped[str | None] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class SourceArtifact(Base):
+    """O payload bruto exatamente como veio, com hash.
+
+    Todo numero vindo de fora aponta para uma destas linhas. Sem isso, "de onde
+    veio esse valor?" nao tem resposta.
+    """
+
+    __tablename__ = "source_artifact"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("external_source.id"), nullable=False)
+    source_url: Mapped[str] = mapped_column(Text, nullable=False)
+    fetched_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    published_at: Mapped[str | None] = mapped_column(String(40))
+    http_status: Mapped[int | None] = mapped_column(Integer)
+    etag: Mapped[str | None] = mapped_column(String(200))
+    last_modified: Mapped[str | None] = mapped_column(String(200))
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int | None] = mapped_column(Integer)
+    mime_type: Mapped[str | None] = mapped_column(String(120))
+    storage_path: Mapped[str] = mapped_column(Text, nullable=False)
+    parser_version: Mapped[str | None] = mapped_column(String(60))
+
+    source: Mapped[ExternalSource] = relationship()
+
+    __table_args__ = (
+        # Conteudo identico nao vira artefato novo: `collect` e idempotente.
+        UniqueConstraint("source_id", "sha256", name="uq_artifact_sha"),
+    )
+
+
+class Benchmark(Base):
+    __tablename__ = "benchmark"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("external_source.id"), nullable=False)
+    slug: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(240), nullable=False)
+    category: Mapped[str | None] = mapped_column(String(80))
+    modality: Mapped[str | None] = mapped_column(String(40))
+    official_url: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+
+    source: Mapped[ExternalSource] = relationship()
+
+
+class BenchmarkVersion(Base):
+    __tablename__ = "benchmark_version"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    benchmark_id: Mapped[int] = mapped_column(ForeignKey("benchmark.id"), nullable=False)
+    version_label: Mapped[str] = mapped_column(String(80), nullable=False)
+    methodology: Mapped[str | None] = mapped_column(Text)
+    unit_note: Mapped[str | None] = mapped_column(Text)
+    task_count: Mapped[int | None] = mapped_column(Integer)
+    generated_at: Mapped[str | None] = mapped_column(String(40))
+
+    benchmark: Mapped[Benchmark] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("benchmark_id", "version_label", name="uq_benchmark_version"),
+    )
+
+
+class BenchmarkObservation(Base):
+    """Um numero publicado por uma fonte externa.
+
+    `source_model_ref` guarda o identificador da FONTE, sem traducao. Nao existe
+    nomenclatura universal entre sites, e reconciliar identidade sem evidencia e
+    exatamente como se fabrica comparacao errada. O casamento com o catalogo
+    local, quando existe, e sugestao rotulada - nunca verdade.
+    """
+
+    __tablename__ = "benchmark_observation"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    benchmark_version_id: Mapped[int] = mapped_column(
+        ForeignKey("benchmark_version.id", ondelete="CASCADE"), nullable=False
+    )
+    source_artifact_id: Mapped[int] = mapped_column(
+        ForeignKey("source_artifact.id"), nullable=False
+    )
+
+    source_model_ref: Mapped[str] = mapped_column(String(240), nullable=False)
+    normalized_ref: Mapped[str] = mapped_column(String(240), nullable=False)
+    config_label: Mapped[str | None] = mapped_column(String(240))
+    harness: Mapped[str | None] = mapped_column(String(120))
+    reasoning_effort: Mapped[str | None] = mapped_column(String(40))
+
+    metric_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    metric_value: Mapped[float] = mapped_column(Float, nullable=False)
+    metric_unit: Mapped[str | None] = mapped_column(String(40))
+    higher_is_better: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    ci_low: Mapped[float | None] = mapped_column(Float)
+    ci_high: Mapped[float | None] = mapped_column(Float)
+    ci_method: Mapped[str | None] = mapped_column(Text)
+    sample_count: Mapped[int | None] = mapped_column(Integer)
+    task_count: Mapped[int | None] = mapped_column(Integer)
+    runs: Mapped[int | None] = mapped_column(Integer)
+
+    cost_usd_mean: Mapped[float | None] = mapped_column(Float)
+    cost_usd_median: Mapped[float | None] = mapped_column(Float)
+    input_tokens_mean: Mapped[float | None] = mapped_column(Float)
+    output_tokens_mean: Mapped[float | None] = mapped_column(Float)
+    duration_seconds_mean: Mapped[float | None] = mapped_column(Float)
+    agent_steps_mean: Mapped[float | None] = mapped_column(Float)
+
+    reported_by: Mapped[str | None] = mapped_column(String(120))
+    verification_status: Mapped[str | None] = mapped_column(String(40))
+    extra_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    observed_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    benchmark_version: Mapped[BenchmarkVersion] = relationship()
+    artifact: Mapped[SourceArtifact] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint(
+            "source_artifact_id",
+            "config_label",
+            "metric_name",
+            name="uq_observation_cell",
+        ),
+        Index("ix_observation_version", "benchmark_version_id", "metric_name"),
+        Index("ix_observation_ref", "normalized_ref"),
+    )

@@ -1,9 +1,13 @@
 from obsv.db.models import (
     Attempt,
     Base,
+    Benchmark,
+    BenchmarkObservation,
+    BenchmarkVersion,
     CaseVersion,
     CatalogModelSnapshot,
     ExecutionConfiguration,
+    ExternalSource,
     HumanReviewTask,
     Measurement,
     MeasurementBatch,
@@ -11,6 +15,7 @@ from obsv.db.models import (
     Run,
     RunTarget,
     ScoreProfileVersion,
+    SourceArtifact,
     SuiteVersion,
 )
 from obsv.db.session import (
@@ -23,9 +28,13 @@ from obsv.db.session import (
 __all__ = [
     "Attempt",
     "Base",
+    "Benchmark",
+    "BenchmarkObservation",
+    "BenchmarkVersion",
     "CaseVersion",
     "CatalogModelSnapshot",
     "ExecutionConfiguration",
+    "ExternalSource",
     "HumanReviewTask",
     "Measurement",
     "MeasurementBatch",
@@ -33,6 +42,7 @@ __all__ = [
     "Run",
     "RunTarget",
     "ScoreProfileVersion",
+    "SourceArtifact",
     "SuiteVersion",
     "create_all",
     "get_engine",
