@@ -1,0 +1,172 @@
+[
+ {
+  "id": "black-forest-labs/FLUX-1.1-pro",
+  "architecture": {
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ]
+  },
+  "created": 1730505600,
+  "pricing": {
+   "min": 0.04,
+   "average": 0.04,
+   "max": 0.04
+  },
+  "supported_parameters": [
+   "size"
+  ],
+  "parameters": {
+   "size": [
+    "custom"
+   ]
+  },
+  "provider": "black-forest-labs"
+ },
+ {
+  "id": "black-forest-labs/FLUX-1-schnell",
+  "architecture": {
+   "input_modalities": [
+    "text",
+    "image",
+    "mask"
+   ],
+   "output_modalities": [
+    "image"
+   ]
+  },
+  "created": 1722470400,
+  "pricing": {
+   "min": 0.0006,
+   "average": 0.0013,
+   "max": 0.007
+  },
+  "supported_parameters": [
+   "quality",
+   "size"
+  ],
+  "parameters": {
+   "size": [
+    "custom"
+   ]
+  },
+  "provider": "black-forest-labs"
+ },
+ {
+  "id": "black-forest-labs/FLUX-1-schnell:free",
+  "architecture": {
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ]
+  },
+  "created": 1722470400,
+  "pricing": {
+   "min": 0,
+   "average": 0,
+   "max": 0
+  },
+  "supported_parameters": [
+   "quality",
+   "size"
+  ],
+  "parameters": {
+   "size": [
+    "custom"
+   ]
+  },
+  "provider": "black-forest-labs"
+ },
+ {
+  "id": "black-forest-labs/FLUX-1-dev",
+  "architecture": {
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ]
+  },
+  "created": 1722470400,
+  "pricing": {
+   "min": 0.0026,
+   "average": 0.0038,
+   "max": 0.007
+  },
+  "supported_parameters": [
+   "quality",
+   "size"
+  ],
+  "parameters": {
+   "size": [
+    "custom"
+   ]
+  },
+  "provider": "black-forest-labs"
+ },
+ {
+  "id": "black-forest-labs/FLUX-pro",
+  "architecture": {
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ]
+  },
+  "created": 1722470400,
+  "pricing": {
+   "min": 0.05,
+   "average": 0.05,
+   "max": 0.05
+  },
+  "supported_parameters": [
+   "quality",
+   "size"
+  ],
+  "parameters": {
+   "size": [
+    "custom"
+   ]
+  },
+  "provider": "black-forest-labs"
+ },
+ {
+  "id": "black-forest-labs/flux-1.1-pro-ultra",
+  "architecture": {
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ]
+  },
+  "created": 1730851200,
+  "pricing": {
+   "min": 0.06,
+   "average": 0.06,
+   "max": 0.06
+  },
+  "supported_parameters": [
+   "size"
+  ],
+  "parameters": {
+   "size": [
+    "3136x1344",
+    "2752x1536",
+    "2368x1792",
+    "2496x1664",
+    "2048x2048",
+    "1664x2496",
+    "1792x2368",
+    "1536x2752",
+    "1344x3136"
+   ]
+  },
+  "provider": "black-forest-labs"
+ }
+]

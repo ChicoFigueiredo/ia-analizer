@@ -12,6 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_SUITE = REPO_ROOT / "benchmarks" / "exemplo-ptbr"
 EXAMPLE_TARGETS = EXAMPLE_SUITE / "targets.yaml"
 EXAMPLE_PROFILE = REPO_ROOT / "benchmarks" / "profiles" / "conversa-aluno.yaml"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 @pytest.fixture

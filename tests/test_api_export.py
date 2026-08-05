@@ -1,5 +1,16 @@
+import json
+
+import httpx
 import pytest
-from conftest import EXAMPLE_PROFILE, EXAMPLE_SUITE, EXAMPLE_TARGETS, FakeAdapter, FakeAgent
+import respx
+from conftest import (
+    EXAMPLE_PROFILE,
+    EXAMPLE_SUITE,
+    EXAMPLE_TARGETS,
+    FIXTURES,
+    FakeAdapter,
+    FakeAgent,
+)
 from fastapi.testclient import TestClient
 
 from obsv.authoring.loader import load_profile, load_suite, load_targets
@@ -14,6 +25,9 @@ from obsv.export.writer import (
 from obsv.metrics.runner import measure_run
 from obsv.runtime.executor import execute_run
 from obsv.scoring.aggregate import build_leaderboard
+
+FIXTURES_DEEPSWE = FIXTURES / "deepswe-leaderboard.json"
+FIXTURES_OPENROUTER = FIXTURES / "openrouter-models.json"
 
 
 @pytest.fixture
@@ -110,3 +124,56 @@ def test_index_e_servido(engine, settings):
     html = TestClient(api).get("/")
     assert html.status_code == 200
     assert "Observatório" in html.text
+
+
+@respx.mock
+async def test_api_expoe_fontes_catalogo_e_benchmarks(engine, settings):
+    """As telas de dados externos precisam desses tres endpoints."""
+    from obsv.collect.deepswe import LEADERBOARD_URL, collect_deepswe
+    from obsv.collect.openrouter import collect_openrouter
+
+    url_or = "https://api.test/v1/models"
+    respx.get(LEADERBOARD_URL).mock(
+        return_value=httpx.Response(200, json=json.loads(FIXTURES_DEEPSWE.read_text()))
+    )
+    respx.get(url_or).mock(
+        return_value=httpx.Response(200, json=json.loads(FIXTURES_OPENROUTER.read_text()))
+    )
+    with session_scope(engine) as session:
+        await collect_deepswe(session, settings=settings)
+        await collect_openrouter(session, settings=settings, url=url_or)
+
+    from obsv.api.app import api
+
+    client = TestClient(api)
+
+    fontes = client.get("/api/sources").json()
+    slugs = {s["slug"] for s in fontes["sources"]}
+    assert {"deepswe", "openrouter", "imagerouter"} <= slugs
+    deepswe = next(s for s in fontes["sources"] if s["slug"] == "deepswe")
+    assert deepswe["last_sha256"] and deepswe["attribution_required"] is True
+    # Fontes que exigem chave ficam visiveis em vez de sumirem.
+    assert any(c["slug"] == "llm-stats" for c in fontes["needs_credentials"])
+
+    catalogo = client.get("/api/catalog?source=openrouter").json()
+    assert catalogo["total"] == 8
+    assert catalogo["models"][0]["slug"]
+
+    lista = client.get("/api/benchmarks").json()
+    assert any(b["slug"] == "deepswe" for b in lista)
+
+    detalhe = client.get("/api/benchmarks/deepswe?metric=pass_at_1").json()
+    assert detalhe["metric"] == "pass_at_1"
+    assert len(detalhe["observations"]) == 6
+    assert detalhe["attribution_text"]
+    primeira = detalhe["observations"][0]
+    assert primeira["artifact_sha256"] and primeira["source_url"]
+    # Ordenado do melhor para o pior.
+    valores = [o["value"] for o in detalhe["observations"]]
+    assert valores == sorted(valores, reverse=True)
+
+
+def test_api_benchmark_inexistente_da_404(engine, settings):
+    from obsv.api.app import api
+
+    assert TestClient(api).get("/api/benchmarks/nao-existe").status_code == 404
