@@ -184,7 +184,7 @@ function renderBoard() {
   const rows = b.entries.map((e, i) => `<tr>
       <td>${i + 1}</td><td>${esc(e.label)}</td><td class="mono">${esc(e.model_slug)}</td>
       <td class="num">${fmt(e.composite)}</td>
-      <td class="num ${e.coverage < 1 ? "warn" : ""}">${(e.coverage * 100).toFixed(0)}%</td>
+      <td class="num ${e.coverage !== null && e.coverage < 1 ? "warn" : ""}">${e.coverage === null ? "—" : (e.coverage * 100).toFixed(0) + "%"}</td>
       <td class="num">${money(e.cost_usd_mean)}</td>
       <td class="num">${e.latency_ms_mean ? (e.latency_ms_mean / 1000).toFixed(1) + "s" : "—"}</td>
       <td class="num">${e.attempts_ok}/<span class="${e.attempts_error ? "bad" : ""}">${e.attempts_error}</span></td>

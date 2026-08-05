@@ -48,7 +48,7 @@ def leaderboard_csv(board: Leaderboard) -> str:
             _fmt(e.latency_ms_mean, 1),
             _fmt(e.ttft_ms_mean, 1),
             _fmt(e.composite),
-            _fmt(e.coverage, 3),
+            "" if e.coverage is None else _fmt(e.coverage, 3),
             "sim" if e.pareto else "",
         ]
         for key in metric_keys:
@@ -87,7 +87,7 @@ def leaderboard_markdown(board: Leaderboard) -> str:
             e.label,
             f"`{e.model_slug}`",
             _fmt(e.composite, 3) or "-",
-            f"{e.coverage:.0%}",
+            "-" if e.coverage is None else f"{e.coverage:.0%}",
             f"${e.cost_usd_mean:.5f}" if e.cost_usd_mean is not None else "-",
             "🟢" if e.pareto else "",
         ]

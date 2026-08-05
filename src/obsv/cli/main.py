@@ -648,7 +648,7 @@ def score_cmd(
                 entry.label,
                 entry.model_slug,
                 f"{entry.composite:.3f}" if entry.composite is not None else "-",
-                f"{entry.coverage:.0%}",
+                "-" if entry.coverage is None else f"{entry.coverage:.0%}",
                 f"${entry.cost_usd_mean:.5f}" if entry.cost_usd_mean is not None else "-",
                 f"{entry.latency_ms_mean / 1000:.1f}s" if entry.latency_ms_mean else "-",
                 "[green]*[/]" if entry.pareto else "",

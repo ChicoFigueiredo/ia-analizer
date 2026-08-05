@@ -59,7 +59,9 @@ class LeaderboardEntry:
     ttft_ms_mean: float | None
     metrics: dict[str, MetricSummary] = field(default_factory=dict)
     composite: float | None = None
-    coverage: float = 1.0
+    # None quando nao ha perfil: cobertura so significa alguma coisa em
+    # relacao a um conjunto de pesos.
+    coverage: float | None = None
     missing_metrics: list[str] = field(default_factory=list)
     pareto: bool = False
     cost_per_success: float | None = None
