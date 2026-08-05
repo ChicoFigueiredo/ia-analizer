@@ -34,6 +34,9 @@ class MetricSummary:
     metric_key: str
     measurer_type: str
     higher_is_better: bool
+    # Para telemetria, o campo de origem (cost_usd, latency_ms...). E o que
+    # permite ao painel formatar segundo em vez de milissegundo cru.
+    unit: str | None
     n: int
     mean: float | None
     stdev: float | None = None
@@ -127,6 +130,16 @@ def _latest_batches(session: Session, run_id: int) -> dict[str, int]:
     for batch in rows:
         latest[batch.kind] = batch.id
     return latest
+
+
+def _telemetry_field(metric_def: MetricDef) -> str | None:
+    """Campo de telemetria por tras da metrica, quando houver.
+
+    O YAML escreve `field`, mas o dump do Pydantic grava pelo nome do atributo
+    (`field_name`). Aceitar os dois evita depender de qual lado gerou o JSON.
+    """
+    spec = metric_def.spec_json or {}
+    return spec.get("field") or spec.get("field_name")
 
 
 def _mean(values: list[float]) -> float | None:
@@ -251,6 +264,7 @@ def build_leaderboard(
                 metric_key=key,
                 measurer_type=md.metric_type,
                 higher_is_better=md.higher_is_better,
+                unit=_telemetry_field(md),
                 n=len(values),
                 mean=_mean(values),
                 stdev=_stdev(values),

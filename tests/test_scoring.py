@@ -101,3 +101,13 @@ def test_trocar_peso_sem_versionar_e_recusado(engine, tmp_path):
     )
     with session_scope(engine) as session, pytest.raises(ValueError, match="Incremente"):
         register_profile(session, load_profile(caminho))
+
+
+async def test_leaderboard_expoe_a_unidade_da_telemetria(engine, settings):
+    """Sem a unidade, o painel mostraria latencia em milissegundo cru."""
+    board, _ = await _board(engine, settings, profile=load_profile(EXAMPLE_PROFILE))
+    metrics = board.entries[0].metrics
+    assert metrics["latencia"].unit == "latency_ms"
+    assert metrics["custo"].unit == "cost_usd"
+    # Metrica que nao e telemetria nao tem campo de origem.
+    assert metrics["tamanho-adequado"].unit is None
