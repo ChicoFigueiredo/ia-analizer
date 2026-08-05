@@ -27,6 +27,6 @@ fi
 
 echo
 echo "pronto. Proximos passos:"
-echo "  bun run catalog:sync   # baixa precos para estimar custo"
+echo "  bun run collect:all    # coleta OpenRouter, DeepSWE e ImageRouter"
 echo "  bun run demo           # roda a suite de exemplo ponta a ponta"
 echo "  bun run dev            # API + painel juntos"

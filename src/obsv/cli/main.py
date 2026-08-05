@@ -13,15 +13,21 @@ from sqlalchemy import func, select
 from obsv import __version__
 from obsv.agent.client import AgentUnavailable, build_agent
 from obsv.authoring.loader import load_profile, load_suite, load_targets
-from obsv.catalog.openrouter import price_changes, sync_catalog
+from obsv.catalog.queries import price_changes
+from obsv.collect import COLLECTORS, NEEDS_CREDENTIALS, collect
 from obsv.compile.planner import plan_run
 from obsv.core.errors import ObsvError
 from obsv.core.settings import get_settings
 from obsv.db.models import (
     Attempt,
+    Benchmark,
+    BenchmarkObservation,
+    BenchmarkVersion,
+    ExternalSource,
     HumanReviewTask,
     MeasurementBatch,
     Run,
+    SourceArtifact,
     SuiteVersion,
 )
 from obsv.db.session import create_all, get_engine, session_scope
@@ -222,15 +228,42 @@ def suite_list(
 def catalog_sync(
     only: Annotated[list[str] | None, typer.Option("--only", help="slug especifico")] = None,
 ) -> None:
-    """Tira uma fotografia do catalogo do gateway."""
-    settings = get_settings()
-    engine = get_engine(settings)
+    """Atalho para `obsv collect openrouter`."""
+    collect_cmd(source="openrouter", only=only)
+
+
+@catalog_app.command("list")
+def catalog_list(
+    source: Annotated[str | None, typer.Option("--source")] = None,
+    search: Annotated[str | None, typer.Option("--search", "-s")] = None,
+    limit: Annotated[int, typer.Option("--limit", "-n")] = 30,
+) -> None:
+    """Lista a fotografia mais recente do catalogo."""
+    from obsv.catalog.queries import latest_catalog
+
+    engine = get_engine()
     with session_scope(engine) as session:
-        report = asyncio.run(sync_catalog(session, settings=settings, only_slugs=only))
-    console.print(f"[green]ok[/] {report.inserted} modelos em {report.observed_at}")
-    console.print(f"artefato bruto: [dim]{report.artifact_path}[/]")
-    for warning in report.warnings:
-        console.print(f"[yellow]aviso[/] {warning}")
+        rows = latest_catalog(session, source=source, search=search)
+        table = Table(title=f"catalogo ({len(rows)} modelos)")
+        table.add_column("fonte")
+        table.add_column("modelo")
+        table.add_column("contexto", justify="right")
+        table.add_column("entrada $/M", justify="right")
+        table.add_column("saida $/M", justify="right")
+        table.add_column("modalidades")
+        for row in rows[:limit]:
+            modal = row.modalities_json or {}
+            table.add_row(
+                row.source,
+                row.model_slug,
+                f"{row.context_length:,}" if row.context_length else "-",
+                f"{row.price_prompt_usd * 1e6:.2f}" if row.price_prompt_usd else "-",
+                f"{row.price_completion_usd * 1e6:.2f}" if row.price_completion_usd else "-",
+                ",".join(modal.get("output") or []) or "-",
+            )
+        console.print(table)
+        if len(rows) > limit:
+            console.print(f"[dim]... e mais {len(rows) - limit}. Use --limit.[/]")
 
 
 @catalog_app.command("prices")
@@ -763,6 +796,161 @@ def runs_cmd(limit: Annotated[int, typer.Option("--limit", "-n")] = 20) -> None:
                 run.created_at[:19],
             )
         console.print(table)
+
+
+# ------------------------------------------------------------------ coleta
+
+
+@app.command("collect")
+def collect_cmd(
+    source: Annotated[str, typer.Argument(help="openrouter | deepswe | imagerouter | all")],
+    only: Annotated[list[str] | None, typer.Option("--only", help="slug especifico")] = None,
+) -> None:
+    """Coleta dados de uma fonte publica (ou de todas)."""
+    settings = get_settings()
+    engine = get_engine(settings)
+    alvos = sorted(COLLECTORS) if source == "all" else [source]
+
+    for slug in alvos:
+        if slug not in COLLECTORS:
+            _fail(
+                f"coletor desconhecido: {slug!r}. "
+                f"Disponiveis: {', '.join(sorted(COLLECTORS))} (ou 'all')"
+            )
+        kwargs = {"settings": settings}
+        if only and slug == "openrouter":
+            kwargs["only_slugs"] = only
+        with session_scope(engine) as session:
+            try:
+                report = asyncio.run(collect(slug, session, **kwargs))
+            except ObsvError as exc:
+                console.print(f"[red]x[/] {slug}: {exc}")
+                continue
+
+        if report.changed:
+            console.print(
+                f"[green]ok[/] {slug}: {report.inserted} registros de {report.records} "
+                f"lidos  [dim]sha {report.artifact_sha256[:12]}[/]"
+            )
+        else:
+            console.print(f"[dim]={slug}: sem mudanca desde a ultima coleta[/]")
+        console.print(f"     artefato: [dim]{report.artifact_path}[/]")
+        for warning in report.warnings:
+            console.print(f"     [yellow]aviso[/] {warning}")
+
+
+@app.command("sources")
+def sources_cmd() -> None:
+    """Fontes publicas configuradas e o que cada uma traz."""
+    engine = get_engine()
+    table = Table(title="fontes")
+    table.add_column("slug")
+    table.add_column("o que traz")
+    table.add_column("acesso")
+    table.add_column("ultima coleta")
+    table.add_column("atribuicao")
+
+    with session_scope(engine) as session:
+        for slug, (spec, _fn, desc) in sorted(COLLECTORS.items()):
+            row = session.scalar(
+                select(SourceArtifact)
+                .join(ExternalSource, SourceArtifact.source_id == ExternalSource.id)
+                .where(ExternalSource.slug == slug)
+                .order_by(SourceArtifact.id.desc())
+                .limit(1)
+            )
+            table.add_row(
+                slug,
+                desc,
+                spec.source_type,
+                row.fetched_at[:19] if row else "[dim]nunca[/]",
+                "obrigatoria" if spec.attribution_required else "-",
+            )
+    console.print(table)
+
+    if NEEDS_CREDENTIALS:
+        console.print("\n[yellow]fontes documentadas que exigem chave[/] (ainda nao coletadas):")
+        for slug, note in NEEDS_CREDENTIALS.items():
+            console.print(f"  · {slug} — [dim]{note}[/]")
+
+
+@app.command("benchmarks")
+def benchmarks_cmd(
+    slug: Annotated[str | None, typer.Argument()] = None,
+    metric: Annotated[str, typer.Option("--metric", "-m")] = "pass_at_1",
+    limit: Annotated[int, typer.Option("--limit", "-n")] = 20,
+) -> None:
+    """Leaderboards externos ja coletados."""
+    engine = get_engine()
+    with session_scope(engine) as session:
+        if slug is None:
+            table = Table(title="benchmarks externos")
+            table.add_column("slug")
+            table.add_column("nome")
+            table.add_column("categoria")
+            table.add_column("observacoes", justify="right")
+            for bench in session.scalars(select(Benchmark).order_by(Benchmark.slug)):
+                total = session.scalar(
+                    select(func.count(BenchmarkObservation.id))
+                    .join(
+                        BenchmarkVersion,
+                        BenchmarkObservation.benchmark_version_id == BenchmarkVersion.id,
+                    )
+                    .where(BenchmarkVersion.benchmark_id == bench.id)
+                )
+                table.add_row(bench.slug, bench.name, bench.category or "-", str(total))
+            console.print(table)
+            console.print("\n[dim]detalhe: obsv benchmarks <slug>[/]")
+            return
+
+        bench = session.scalar(select(Benchmark).where(Benchmark.slug == slug))
+        if bench is None:
+            _fail(f"benchmark {slug!r} nao coletado. Rode: obsv collect {slug}")
+
+        version = session.scalar(
+            select(BenchmarkVersion)
+            .where(BenchmarkVersion.benchmark_id == bench.id)
+            .order_by(BenchmarkVersion.id.desc())
+            .limit(1)
+        )
+        rows = list(
+            session.scalars(
+                select(BenchmarkObservation)
+                .where(
+                    BenchmarkObservation.benchmark_version_id == version.id,
+                    BenchmarkObservation.metric_name == metric,
+                )
+                .order_by(BenchmarkObservation.metric_value.desc())
+            )
+        )
+        table = Table(title=f"{bench.name} · {version.version_label} · {metric}")
+        table.add_column("#", justify="right")
+        table.add_column("modelo (nome da fonte)")
+        table.add_column("esforco")
+        table.add_column(metric, justify="right")
+        table.add_column("IC 95%", justify="right")
+        table.add_column("custo medio", justify="right")
+        table.add_column("passos", justify="right")
+        for i, obs in enumerate(rows[:limit], start=1):
+            ci = (
+                f"±{(obs.ci_high - obs.ci_low) / 2:.3f}"
+                if obs.ci_low is not None and obs.ci_high is not None
+                else "-"
+            )
+            table.add_row(
+                str(i),
+                obs.source_model_ref,
+                obs.reasoning_effort or "-",
+                f"{obs.metric_value:.4f}",
+                ci,
+                f"${obs.cost_usd_mean:.2f}" if obs.cost_usd_mean else "-",
+                f"{obs.agent_steps_mean:.0f}" if obs.agent_steps_mean else "-",
+            )
+        console.print(table)
+        console.print(f"[dim]fonte: {bench.official_url} · {len(rows)} configuracoes[/]")
+        console.print(
+            "[dim]nomes sao os da fonte; identidade nao foi reconciliada com o catalogo local.[/]"
+        )
 
 
 # ------------------------------------------------------------------- serve
