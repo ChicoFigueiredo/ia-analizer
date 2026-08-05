@@ -4,9 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
-  { href: "/", label: "Leaderboard" },
+  { href: "/", label: "Meus benchmarks" },
   { href: "/execucoes", label: "Execuções" },
   { href: "/revisao", label: "Revisão humana" },
+  { href: "/externos", label: "Benchmarks externos" },
+  { href: "/catalogo", label: "Catálogo" },
 ];
 
 export function Nav() {

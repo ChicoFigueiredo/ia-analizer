@@ -152,3 +152,107 @@ export type ReviewTask = {
   rubric: string | null;
   scale: { min: number; max: number } | null;
 };
+
+export type SourceRow = {
+  slug: string;
+  name: string;
+  brings: string;
+  access: string;
+  base_url: string | null;
+  terms_url: string | null;
+  attribution_required: boolean;
+  attribution_text: string | null;
+  last_fetched_at: string | null;
+  last_sha256: string | null;
+  last_artifact_path: string | null;
+  last_source_url: string | null;
+};
+
+export type SourcesResponse = {
+  sources: SourceRow[];
+  needs_credentials: { slug: string; note: string }[];
+};
+
+export type CatalogModel = {
+  source: string;
+  slug: string;
+  name: string | null;
+  context_length: number | null;
+  price_prompt_usd: number | null;
+  price_completion_usd: number | null;
+  pricing: Record<string, unknown> & { unit?: string; min?: number; max?: number };
+  modalities: { input?: string[] | null; output?: string[] | null; provider?: string | null };
+  supported_parameters: string[];
+  observed_at: string;
+};
+
+export type CatalogResponse = {
+  total: number;
+  sources: { source: string; models: number; observed_at: string }[];
+  models: CatalogModel[];
+};
+
+export type PriceChangeRow = {
+  model_slug: string;
+  source: string;
+  field: string;
+  old_value: number | null;
+  new_value: number | null;
+  pct: number | null;
+  old_observed_at: string;
+  new_observed_at: string;
+};
+
+export type BenchmarkRow = {
+  slug: string;
+  name: string;
+  category: string | null;
+  modality: string | null;
+  official_url: string | null;
+  description: string | null;
+  source: string;
+  observations: number;
+  latest_version: string | null;
+  generated_at: string | null;
+};
+
+export type BenchmarkObservationRow = {
+  source_model_ref: string;
+  config_label: string | null;
+  harness: string | null;
+  reasoning_effort: string | null;
+  value: number;
+  unit: string | null;
+  ci_low: number | null;
+  ci_high: number | null;
+  sample_count: number | null;
+  task_count: number | null;
+  runs: number | null;
+  cost_usd_mean: number | null;
+  cost_usd_median: number | null;
+  output_tokens_mean: number | null;
+  duration_seconds_mean: number | null;
+  agent_steps_mean: number | null;
+  /** Sugestão por nome normalizado — não é identidade resolvida. */
+  catalog_match: string | null;
+  artifact_sha256: string;
+  artifact_path: string;
+  source_url: string;
+};
+
+export type BenchmarkDetail = {
+  slug: string;
+  name: string;
+  category: string | null;
+  official_url: string | null;
+  source: string;
+  attribution_text: string | null;
+  version: string;
+  generated_at: string | null;
+  task_count: number | null;
+  methodology: string | null;
+  unit_note: string | null;
+  metric: string;
+  metrics_available: string[];
+  observations: BenchmarkObservationRow[];
+};

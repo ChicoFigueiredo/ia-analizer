@@ -1,0 +1,333 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
+import { Empty } from "./ui";
+
+export type ScatterPoint = {
+  key: string;
+  label: string;
+  /** Pontos do mesmo grupo são ligados por linha (ex.: mesmo modelo). */
+  group?: string | null;
+  x: number;
+  y: number;
+  highlight?: boolean;
+  sub?: string;
+  detail?: { label: string; value: string }[];
+};
+
+const W = 960;
+const H = 380;
+const PAD = { top: 24, right: 40, bottom: 52, left: 64 };
+const PLOT_W = W - PAD.left - PAD.right;
+const PLOT_H = H - PAD.top - PAD.bottom;
+
+/**
+ * Fronteira de Pareto: um ponto sobrevive se nenhum outro custa igual ou menos
+ * E entrega igual ou mais.
+ */
+export function markPareto<T extends { x: number; y: number }>(points: T[]): boolean[] {
+  return points.map((p) =>
+    points.every(
+      (other) =>
+        other === p ||
+        !(other.x <= p.x && other.y >= p.y && (other.x < p.x || other.y > p.y)),
+    ),
+  );
+}
+
+/**
+ * Dispersão custo × qualidade.
+ *
+ * Uma cor de série só: os pontos em destaque usam a cor, os dominados ficam em
+ * cinza recessivo. Gastar oito matizes com identidade que a legenda já carrega
+ * quebraria a separação sob daltonismo — e a tabela abaixo é o table view,
+ * então nenhum valor depende do gráfico.
+ */
+export function ScatterPlot({
+  points,
+  logScale = false,
+  yDomain = [0, 1],
+  formatX,
+  formatY,
+  highlightLabel = "fronteira de Pareto",
+  mutedLabel = "dominado",
+  groupLabel = "configurações do mesmo modelo",
+  xAxisLabel = "custo →",
+  yAxisLabel = "↑ melhor",
+  empty = "Sem pontos para desenhar.",
+}: {
+  points: ScatterPoint[];
+  logScale?: boolean;
+  yDomain?: [number, number];
+  formatX: (value: number) => string;
+  formatY: (value: number) => string;
+  highlightLabel?: string;
+  mutedLabel?: string;
+  groupLabel?: string;
+  xAxisLabel?: string;
+  yAxisLabel?: string;
+  empty?: string;
+}) {
+  const [active, setActive] = useState<number | null>(null);
+
+  const { placed, xTicks, yTicks } = useMemo(() => {
+    if (points.length === 0) {
+      return { placed: [], xTicks: [] as number[], yTicks: [] as number[] };
+    }
+    const tx = (v: number) => (logScale ? Math.log10(Math.max(v, 1e-12)) : v);
+    const raw = points.map((p) => tx(p.x));
+    let lo = Math.min(...raw);
+    let hi = Math.max(...raw);
+    if (lo === hi) {
+      const bump = logScale ? 0.5 : Math.max(Math.abs(lo) * 0.5, 1e-6);
+      lo -= bump;
+      hi += bump;
+    }
+    const pad = (hi - lo) * 0.12;
+    lo -= pad;
+    hi += pad;
+    // Custo negativo nao existe: em escala linear o respiro nunca atravessa o
+    // zero, senao o eixo passa a anunciar um valor impossivel.
+    if (!logScale) lo = Math.max(lo, 0);
+
+    const [yLo, yHi] = yDomain;
+    const xOf = (v: number) => PAD.left + ((tx(v) - lo) / (hi - lo)) * PLOT_W;
+    const yOf = (v: number) => PAD.top + (1 - (v - yLo) / (yHi - yLo)) * PLOT_H;
+
+    return {
+      placed: points.map((p) => ({ ...p, cx: xOf(p.x), cy: yOf(p.y) })),
+      xTicks: [0, 1 / 3, 2 / 3, 1].map((f) => {
+        const value = lo + f * (hi - lo);
+        return logScale ? Math.pow(10, value) : value;
+      }),
+      yTicks: [0, 0.25, 0.5, 0.75, 1].map((f) => yLo + f * (yHi - yLo)),
+    };
+  }, [points, logScale, yDomain]);
+
+  const connectors = useMemo(() => {
+    const groups = new Map<string, typeof placed>();
+    for (const p of placed) {
+      if (!p.group) continue;
+      const list = groups.get(p.group) ?? [];
+      list.push(p);
+      groups.set(p.group, list);
+    }
+    return [...groups.values()]
+      .filter((g) => g.length > 1)
+      .map((g) =>
+        [...g]
+          .sort((a, b) => a.x - b.x)
+          .map((p) => `${p.cx},${p.cy}`)
+          .join(" "),
+      );
+  }, [placed]);
+
+  if (points.length === 0) return <Empty>{empty}</Empty>;
+
+  const activePoint = active === null ? null : placed[active];
+
+  // Rotulo direto so funciona enquanto e escasso. Numa nuvem densa qualquer
+  // rotulo cai em cima de outro ponto, e rotulo colidido e pior que rotulo
+  // nenhum: acima de 10 pontos, quem carrega a identidade e o tooltip e a
+  // tabela abaixo - onde todo valor ja esta.
+  const labelled = new Set<string>();
+  if (placed.length <= 10) {
+    const taken: { cx: number; cy: number }[] = [];
+    for (const p of [...placed].sort((a, b) => b.y - a.y)) {
+      if (taken.some((t) => Math.abs(t.cy - p.cy) < 14 && Math.abs(t.cx - p.cx) < 150)) continue;
+      taken.push({ cx: p.cx, cy: p.cy });
+      labelled.add(p.key);
+    }
+  }
+
+  return (
+    // O tooltip se posiciona em % desta caixa, então svg e caixa precisam ter
+    // exatamente a mesma largura.
+    <div className="relative mx-auto" style={{ maxWidth: 1040 }}>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        width="100%"
+        role="img"
+        aria-label={`Dispersão com ${points.length} pontos. Os valores exatos estão na tabela abaixo.`}
+        style={{ overflow: "visible" }}
+      >
+        {yTicks.map((value, i) => {
+          const y = PAD.top + (1 - i / (yTicks.length - 1)) * PLOT_H;
+          return (
+            <g key={i}>
+              <line
+                x1={PAD.left}
+                y1={y}
+                x2={PAD.left + PLOT_W}
+                y2={y}
+                stroke="var(--gridline)"
+                strokeWidth={1}
+              />
+              <text
+                x={PAD.left - 12}
+                y={y + 4}
+                textAnchor="end"
+                fill="var(--text-muted)"
+                fontSize={11}
+                className="tnum"
+              >
+                {formatY(value)}
+              </text>
+            </g>
+          );
+        })}
+
+        <line
+          x1={PAD.left}
+          y1={PAD.top + PLOT_H}
+          x2={PAD.left + PLOT_W}
+          y2={PAD.top + PLOT_H}
+          stroke="var(--axis)"
+          strokeWidth={1}
+        />
+
+        {xTicks.map((value, i) => (
+          <text
+            key={i}
+            x={PAD.left + (i / (xTicks.length - 1)) * PLOT_W}
+            y={H - PAD.bottom + 22}
+            textAnchor={i === 0 ? "start" : i === xTicks.length - 1 ? "end" : "middle"}
+            fill="var(--text-muted)"
+            fontSize={11}
+            className="tnum"
+          >
+            {formatX(value)}
+          </text>
+        ))}
+
+        {connectors.map((pts, i) => (
+          <polyline
+            key={i}
+            points={pts}
+            fill="none"
+            stroke="var(--series-1)"
+            strokeWidth={2}
+            strokeOpacity={0.35}
+            strokeLinecap="round"
+          />
+        ))}
+
+        {placed.map((p, i) => {
+          return (
+            <g
+              key={p.key}
+              tabIndex={0}
+              role="button"
+              aria-label={`${p.label}${p.sub ? `, ${p.sub}` : ""}, ${formatY(p.y)}, ${formatX(p.x)}${
+                p.highlight ? `, ${highlightLabel}` : ""
+              }`}
+              onMouseEnter={() => setActive(i)}
+              onMouseLeave={() => setActive(null)}
+              onFocus={() => setActive(i)}
+              onBlur={() => setActive(null)}
+              style={{ cursor: "pointer" }}
+            >
+              {/* alvo de hover generoso: o ponto tem 14px, a área útil 28px */}
+              <circle cx={p.cx} cy={p.cy} r={14} fill="transparent" />
+              <circle
+                cx={p.cx}
+                cy={p.cy}
+                r={p.highlight ? 7 : 5.5}
+                fill={p.highlight ? "var(--series-1)" : "var(--dominated)"}
+                fillOpacity={p.highlight ? 1 : 0.6}
+                stroke="var(--surface-1)"
+                strokeWidth={2}
+              />
+            </g>
+          );
+        })}
+
+        {/* rotulos por ultimo: nenhum fica escondido sob um circulo */}
+        {placed
+          .filter((p) => labelled.has(p.key))
+          .map((p) => {
+            const flip = p.cx > PAD.left + PLOT_W * 0.78;
+            return (
+              <text
+                key={`label-${p.key}`}
+                x={flip ? p.cx - 13 : p.cx + 13}
+                y={p.cy + 4}
+                textAnchor={flip ? "end" : "start"}
+                fill="var(--text-secondary)"
+                fontSize={11}
+                pointerEvents="none"
+              >
+                {p.label}
+              </text>
+            );
+          })}
+
+        <text x={PAD.left} y={14} fill="var(--text-muted)" fontSize={11}>
+          {yAxisLabel}
+        </text>
+        <text x={W - PAD.right} y={H - 8} textAnchor="end" fill="var(--text-muted)" fontSize={11}>
+          {xAxisLabel}
+        </text>
+      </svg>
+
+      {/* legenda: dois estados visuais, então a identidade nunca depende só da cor */}
+      <div className="mt-2 flex flex-wrap gap-4 text-xs text-[var(--text-secondary)]">
+        <span className="flex items-center gap-2">
+          <svg width="14" height="14" aria-hidden>
+            <circle cx="7" cy="7" r="5.5" fill="var(--series-1)" />
+          </svg>
+          {highlightLabel}
+        </span>
+        <span className="flex items-center gap-2">
+          <svg width="14" height="14" aria-hidden>
+            <circle cx="7" cy="7" r="4.5" fill="var(--dominated)" fillOpacity={0.6} />
+          </svg>
+          {mutedLabel}
+        </span>
+        {connectors.length > 0 ? (
+          <span className="flex items-center gap-2">
+            <svg width="20" height="14" aria-hidden>
+              <line
+                x1="1"
+                y1="7"
+                x2="19"
+                y2="7"
+                stroke="var(--series-1)"
+                strokeWidth="2"
+                strokeOpacity="0.35"
+              />
+            </svg>
+            {groupLabel}
+          </span>
+        ) : null}
+      </div>
+
+      {activePoint ? (
+        <div
+          className="card pointer-events-none absolute z-10 min-w-56 p-3 text-xs shadow-lg"
+          style={{
+            left: `${(activePoint.cx / W) * 100}%`,
+            top: `${(activePoint.cy / H) * 100}%`,
+            transform: `translate(${activePoint.cx > W * 0.6 ? "calc(-100% - 18px)" : "18px"}, -50%)`,
+          }}
+        >
+          <div className="font-semibold">{activePoint.label}</div>
+          {activePoint.sub ? (
+            <div className="mt-1 font-[family-name:var(--font-mono)] text-[var(--text-muted)]">
+              {activePoint.sub}
+            </div>
+          ) : null}
+          <dl className="tnum mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
+            {(activePoint.detail ?? []).map((row) => (
+              <div key={row.label} className="contents">
+                <dt className="text-[var(--text-secondary)]">{row.label}</dt>
+                <dd className="text-right">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
+    </div>
+  );
+}
