@@ -13,7 +13,7 @@ const TH = "px-3 py-2 text-left text-xs font-semibold text-[var(--text-muted)] w
 const TD = "px-3 py-2 border-t border-[var(--border)] whitespace-nowrap";
 
 export default function AttemptsPage() {
-  const { runId } = useFilters();
+  const { runId, apiOffline } = useFilters();
   const [selected, setSelected] = useState<number | null>(null);
 
   const attempts = useQuery({
@@ -23,6 +23,7 @@ export default function AttemptsPage() {
   });
 
   if (runId === null) {
+    if (apiOffline) return null;
     return (
       <Card>
         <Empty>Nenhuma execução selecionada.</Empty>

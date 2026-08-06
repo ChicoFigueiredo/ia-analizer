@@ -274,7 +274,10 @@ metodologia são outros. Ficam em telas separadas de propósito.
 
 ## Painel
 
-`bun run dev` sobe a API em `:8787` e o painel Next.js em `:3000`.
+`bun run dev` sobe a API em `:8787` e o painel Next.js em `:3000`. **Os dois são
+necessários**: o painel é só o front e conversa com o FastAPI por rewrite. Subir só o painel
+(`bun run panel`) dá `ECONNREFUSED 127.0.0.1:8787` no terminal — e o painel avisa isso na
+tela, com o comando para resolver, em vez de fingir que não há dado.
 
 O painel é **Next.js 16 + TypeScript + Tailwind + TanStack Query**, em `apps/dashboard/`. Ele
 fala com a API por rewrite (`/api/*` → FastAPI), então não há CORS nem URL de API no bundle.

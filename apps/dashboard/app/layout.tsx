@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
+import { ApiStatus } from "@/components/ApiStatus";
 import { FilterBar } from "@/components/FilterBar";
 import { Nav } from "@/components/Nav";
 import { Providers } from "./providers";
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <FilterBar />
             </div>
           </header>
+          <ApiStatus />
           <main className="mx-auto max-w-[1500px] px-6 py-6">{children}</main>
         </Providers>
       </body>

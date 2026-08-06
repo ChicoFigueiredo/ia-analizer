@@ -148,7 +148,7 @@ function ReviewOne({
 }
 
 export default function ReviewPage() {
-  const { runId } = useFilters();
+  const { runId, apiOffline } = useFilters();
   const [index, setIndex] = useState(0);
 
   const queue = useQuery({
@@ -158,6 +158,7 @@ export default function ReviewPage() {
   });
 
   if (runId === null) {
+    if (apiOffline) return null;
     return (
       <Card>
         <Empty>Nenhuma execução selecionada.</Empty>

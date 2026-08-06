@@ -13,10 +13,39 @@ import type {
   SourcesResponse,
 } from "./types";
 
+/**
+ * Erro de API que sabe distinguir "a API respondeu não" de "a API não está no ar".
+ *
+ * Sem essa distinção o painel mostrava "nenhuma execução ainda" quando o
+ * FastAPI estava desligado — uma mensagem falsa que manda o usuário rodar um
+ * benchmark quando o que falta é subir a API.
+ */
+export class ApiError extends Error {
+  readonly offline: boolean;
+  readonly status: number | null;
+
+  constructor(message: string, { offline = false, status = null as number | null } = {}) {
+    super(message);
+    this.name = "ApiError";
+    this.offline = offline;
+    this.status = status;
+  }
+}
+
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(path, { headers: { Accept: "application/json" } });
+  let res: Response;
+  try {
+    res = await fetch(path, { headers: { Accept: "application/json" } });
+  } catch {
+    throw new ApiError(`não consegui falar com a API em ${path}`, { offline: true });
+  }
   if (!res.ok) {
-    throw new Error(`${res.status} ${res.statusText}: ${(await res.text()).slice(0, 300)}`);
+    // 5xx aqui quase sempre é o rewrite do Next falhando em alcançar o
+    // FastAPI (ECONNREFUSED), não um erro de aplicação.
+    throw new ApiError(`${res.status} ${res.statusText}: ${(await res.text()).slice(0, 300)}`, {
+      offline: res.status >= 500,
+      status: res.status,
+    });
   }
   return res.json() as Promise<T>;
 }

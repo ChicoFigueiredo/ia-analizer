@@ -9,7 +9,7 @@ import { Card, Empty, Mono, Warning } from "@/components/ui";
 import { api, keys } from "@/lib/api";
 
 export default function LeaderboardPage() {
-  const { runId, profile, logScale } = useFilters();
+  const { runId, profile, logScale, runsStatus, apiOffline } = useFilters();
 
   const board = useQuery({
     queryKey: keys.leaderboard(runId ?? 0, profile),
@@ -18,6 +18,17 @@ export default function LeaderboardPage() {
   });
 
   if (runId === null) {
+    // Com a API fora do ar o banner do topo ja explica; repetir aqui uma
+    // mensagem de "sem dado" mandaria o usuario rodar um benchmark quando o
+    // que falta e subir a API.
+    if (apiOffline) return null;
+    if (runsStatus === "pending") {
+      return (
+        <Card>
+          <Empty>Carregando…</Empty>
+        </Card>
+      );
+    }
     return (
       <Card>
         <Empty>

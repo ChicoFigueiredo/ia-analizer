@@ -16,7 +16,7 @@ const usd = (v: number | null | undefined, d = 2) =>
   v === null || v === undefined ? "—" : `$${v.toFixed(d)}`;
 
 export default function ExternalBenchmarksPage() {
-  const { logScale } = useFilters();
+  const { logScale, apiOffline } = useFilters();
   const [slug, setSlug] = useState<string | null>(null);
   const [metric, setMetric] = useState("pass_at_1");
 
@@ -29,6 +29,7 @@ export default function ExternalBenchmarksPage() {
     enabled: Boolean(active),
   });
 
+  if (apiOffline) return null;
   if (list.data && list.data.length === 0) {
     return (
       <Card title="Benchmarks externos">

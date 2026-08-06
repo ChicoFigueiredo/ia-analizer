@@ -6,7 +6,8 @@ import { useFilters } from "@/app/providers";
 import { api, keys } from "@/lib/api";
 
 export function FilterBar() {
-  const { runId, profile, logScale, setRunId, setProfile, setLogScale } = useFilters();
+  const { runId, profile, logScale, apiOffline, setRunId, setProfile, setLogScale } =
+    useFilters();
 
   const runs = useQuery({ queryKey: keys.runs, queryFn: api.runs });
   const profiles = useQuery({ queryKey: keys.profiles, queryFn: api.profiles });
@@ -30,7 +31,9 @@ export function FilterBar() {
               </option>
             ))
           ) : (
-            <option value="">nenhuma execução ainda</option>
+            // Com a API fora do ar nao se sabe se ha execucao: dizer "nenhuma"
+            // seria afirmar o que nao foi possivel consultar.
+            <option value="">{apiOffline ? "—" : "nenhuma execução ainda"}</option>
           )}
         </select>
       </label>
