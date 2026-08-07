@@ -1014,6 +1014,126 @@ class EndpointPerformanceSnapshot(Base):
     )
 
 
+class PriceSnapshot(Base):
+    """Uma leitura de preco: quem cobra, por qual modelo, quando.
+
+    Os valores ficam em `price_component`, um por unidade. Isso existe porque
+    "preco de entrada e preco de saida" so descreve texto: imagem cobra por
+    imagem, video por segundo, TTS por caractere, GPU por hora e algumas
+    plataformas por credito. Forcar tudo em duas colunas de token produziria
+    numero inventado.
+    """
+
+    __tablename__ = "price_snapshot"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    snapshot_id: Mapped[int | None] = mapped_column(ForeignKey("snapshot_run.id"))
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("external_source.id"))
+    source_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("source_artifact.id"))
+    provider_endpoint_id: Mapped[int | None] = mapped_column(ForeignKey("provider_endpoint.id"))
+    model_release_id: Mapped[int | None] = mapped_column(ForeignKey("model_release.id"))
+
+    # O identificador como a fonte publica, sem traducao.
+    model_ref: Mapped[str] = mapped_column(String(300), nullable=False)
+    scope: Mapped[str] = mapped_column(String(30), nullable=False, default="modelo")
+    observed_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    valid_from: Mapped[str | None] = mapped_column(String(40))
+    valid_to: Mapped[str | None] = mapped_column(String(40))
+    notes: Mapped[str | None] = mapped_column(Text)
+
+    components: Mapped[list[PriceComponent]] = relationship(
+        back_populates="price_snapshot", cascade="all, delete-orphan"
+    )
+    source: Mapped[ExternalSource | None] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint(
+            "source_id", "model_ref", "provider_endpoint_id", "observed_at", name="uq_price_obs"
+        ),
+        Index("ix_price_release", "model_release_id", "observed_at"),
+        Index("ix_price_ref", "model_ref"),
+    )
+
+
+class PriceComponent(Base):
+    """Um preco com unidade declarada. A unidade NUNCA e convertida a forca."""
+
+    __tablename__ = "price_component"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    price_snapshot_id: Mapped[int] = mapped_column(
+        ForeignKey("price_snapshot.id", ondelete="CASCADE"), nullable=False
+    )
+    component_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    unit: Mapped[str] = mapped_column(String(40), nullable=False)
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    minimum_charge: Mapped[float | None] = mapped_column(Float)
+    billing_increment: Mapped[float | None] = mapped_column(Float)
+    conditions_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+    price_snapshot: Mapped[PriceSnapshot] = relationship(back_populates="components")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "price_snapshot_id", "component_type", "unit", "currency", name="uq_price_component"
+        ),
+    )
+
+
+class PricingPlan(Base):
+    """Plano de assinatura, para plataformas que cobram em credito."""
+
+    __tablename__ = "pricing_plan"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("external_source.id"))
+    source_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("source_artifact.id"))
+    slug: Mapped[str] = mapped_column(String(120), nullable=False)
+    name: Mapped[str] = mapped_column(String(240), nullable=False)
+    price_usd: Mapped[float | None] = mapped_column(Float)
+    period: Mapped[str | None] = mapped_column(String(30))
+    credits: Mapped[float | None] = mapped_column(Float)
+    observed_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (UniqueConstraint("source_id", "slug", "observed_at", name="uq_plan_obs"),)
+
+
+class CreditConversionSnapshot(Base):
+    """Quanto vale um credito, NAQUELE plano e NAQUELA data.
+
+    Credito nao tem valor fixo fora do plano: converter sem registrar plano e
+    formula seria fabricar um preco.
+    """
+
+    __tablename__ = "credit_conversion_snapshot"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pricing_plan_id: Mapped[int] = mapped_column(ForeignKey("pricing_plan.id"), nullable=False)
+    source_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("source_artifact.id"))
+    credits: Mapped[float] = mapped_column(Float, nullable=False)
+    usd: Mapped[float] = mapped_column(Float, nullable=False)
+    effective_usd_per_credit: Mapped[float] = mapped_column(Float, nullable=False)
+    observed_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    formula: Mapped[str | None] = mapped_column(Text)
+
+
+class ExchangeRateSnapshot(Base):
+    __tablename__ = "exchange_rate_snapshot"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    base_currency: Mapped[str] = mapped_column(String(10), nullable=False)
+    quote_currency: Mapped[str] = mapped_column(String(10), nullable=False)
+    rate: Mapped[float] = mapped_column(Float, nullable=False)
+    observed_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    source: Mapped[str | None] = mapped_column(String(120))
+
+    __table_args__ = (
+        UniqueConstraint("base_currency", "quote_currency", "observed_at", name="uq_exchange_obs"),
+    )
+
+
 class CatalogPin(Base):
     """Marcacao manual de um modelo do catalogo.
 

@@ -1063,6 +1063,19 @@ def identity_review(
         console.print(Panel("\n".join(linhas), title=f"alias {item['alias_id']}"))
 
 
+@catalog_app.command("prices-backfill")
+def catalog_prices_backfill() -> None:
+    """Converte o preco ja coletado em componentes com unidade declarada."""
+    from obsv.pricing import backfill_precos
+
+    with session_scope(get_engine()) as session:
+        rel = backfill_precos(session)
+    console.print(
+        f"[green]ok[/] {rel.leituras} leituras de preco · {rel.componentes} componentes · "
+        f"{rel.sem_preco} linhas sem preco publicado"
+    )
+
+
 # ------------------------------------------------------------ fotografia
 
 

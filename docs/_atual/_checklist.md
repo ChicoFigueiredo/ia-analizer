@@ -1,7 +1,7 @@
 # Checklist do observatório — estado vivo
 
 **Última atualização:** 6 de agosto de 2026 · branch `feat/observatorio-v2`
-**Baseline:** `bun run check` verde — ruff · 152 testes · ESLint + `tsc`
+**Baseline:** `bun run check` verde — ruff · 170 testes · ESLint + `tsc`
 
 Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado · `[🔒]` bloqueado
 (credencial/licença/termos) · `[-]` decidido não fazer, com motivo.
@@ -15,14 +15,14 @@ Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado ·
 
 | Fase | Itens | Prontos | Andamento |
 |---|---:|---:|---|
-| A — fundação | 78 | 63 | `[~]` fatia 1 (identidade) entregue; próxima: providers/endpoints |
+| A — fundação | 98 | 82 | `[~]` fatia 1 (identidade) entregue; próxima: providers/endpoints |
 | B — catálogo LLM | 38 | 0 | `[ ]` |
 | C — leaderboards | 24 | 0 | `[ ]` |
 | D — multimídia | 31 | 0 | `[ ]` |
 | E — EduLingo | 27 | 0 | `[ ]` |
 | F — agente | 21 | 0 | `[ ]` |
 | G — operação | 17 | 0 | `[ ]` |
-| **total** | **236** | **63** | |
+| **total** | **256** | **82** | |
 
 Invariantes que nunca podem regredir (verificados por teste, ver §H):
 `spec_sha256` · `config_hash` · retomada de execução · orçamento · cegueira do juiz ·
@@ -155,20 +155,29 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 - [ ] comparar duas fotografias quaisquer (hoje o diff é sempre contra a anterior; o endpoint recusa pares nunca comparados em vez de inventar)
 - [ ] rollback lógico de fotografia
 
-### A4. Preços genéricos  `[ ]`
+### A4. Preços genéricos  `[x]` — migration `661da3f150a0`
 
-- [ ] migration `m07_precos`: `price_snapshot`, `price_component`, `pricing_plan`, `credit_conversion_snapshot`, `exchange_rate_snapshot`
-- [ ] unidades de texto (token, milhão, reasoning, cache read/write, request, web search, tool call)
-- [ ] unidades de imagem (imagem, megapixel, resolução, step, edição)
-- [ ] unidades de vídeo (segundo, vídeo, resolução×segundo, áudio, upscale)
-- [ ] unidades de TTS (caractere, milhão de caracteres, segundo, minuto)
-- [ ] unidades de ASR (minuto, segundo, request)
-- [ ] unidades de GPU (segundo, minuto, hora)
-- [ ] créditos: plano, conversão, validade, overage — nunca converter sem registrar a fórmula
-- [ ] `minimum_charge` e `billing_increment`
-- [ ] escrita dupla durante a transição (colunas antigas continuam válidas)
-- [ ] timeline de preço por modelo
-- [ ] testes: preço por imagem nunca vira preço por token; crédito sem plano é recusado
+- [x] migration: `price_snapshot`, `price_component`, `pricing_plan`, `credit_conversion_snapshot`, `exchange_rate_snapshot`
+- [x] unidades de texto (token, milhão, raciocínio, cache leitura/escrita, requisição, busca web, tool call)
+- [x] unidades de imagem (imagem, megapixel, step, edição)
+- [x] unidades de vídeo (segundo, vídeo, geração)
+- [x] unidades de TTS (caractere, milhão de caracteres, segundo, minuto)
+- [x] unidades de ASR (minuto, segundo)
+- [x] unidades de GPU (segundo, minuto, hora)
+- [x] créditos: `credito` + `creditos_por_geracao`; conversão exige plano e fórmula
+- [x] `minimum_charge` e `billing_increment` no componente
+- [x] **unidade incompatível com o tipo é recusada** na escrita, não corrigida em silêncio
+- [x] conversão só entre escalas da mesma grandeza; imagem→token é recusado
+- [x] escrita dupla: colunas antigas continuam preenchidas até a UI migrar
+- [x] coletores do OpenRouter (catálogo e endpoint) e do ImageRouter gravam componentes
+- [x] `catalog prices-backfill` converte o que já foi coletado (1423 leituras, 4619 componentes)
+- [x] timeline append-only por componente
+- [x] simulador de cenário com 9 perfis; ausência entra em `faltando` e derruba a cobertura
+- [x] API `GET /api/models/{id}/prices`, `GET /api/scenarios`, `POST /api/scenarios/cost`
+- [x] UI: card de preço por unidade + simulação mensal no perfil do modelo
+- [x] testes (18): unidade × tipo, conversão recusada, ausente ≠ zero, zero declarado é informação, ImageRouter por geração, idempotência, histórico append-only, cenário com e sem cobertura
+- [ ] coletor de plano/crédito (Higgsfield, OpenArt — Fase D)
+- [ ] custo real × custo anunciado lado a lado
 
 ---
 
@@ -278,6 +287,7 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 | 2026-08-06 | `docs/gap-analysis-v2.md` — 43 requisitos auditados; baseline 102 testes verde |
 | 2026-08-06 | Checklist criado; início da Fase A fatia 1 (identidade canônica) |
 | 2026-08-06 | **A1 entregue** — migration `84126b794e87`, `obsv.identity`, 5 rotas, 3 telas, 26 testes. `bun run check` verde com 128 testes |
+| 2026-08-07 | **A4 entregue** — migration `661da3f150a0`, `obsv.pricing` com unidade declarada, simulador de cenário, 18 testes. 170 testes verdes. **Fase A completa** |
 | 2026-08-07 | **A3 entregue** — migration `ea00576cab6e`, motor de fotografia, diff, saúde das fontes, telas `/snapshots` e `/fontes`, 15 testes. 152 testes verdes |
 | 2026-08-07 | Defeito grave achado rodando sobre dados reais: a 2ª fotografia acusou 780 remoções falsas porque a fonte devolveu payload idêntico. "Não coletar de novo" não é "sumiu" — corrigido e coberto por teste |
 | 2026-08-06 | **A2 entregue** — migration `d12ca99220ce`, coletor de endpoints, 9 testes com payload real do OpenRouter. 137 testes verdes |

@@ -553,3 +553,71 @@ export type FontesResponse = {
   sources: FonteSaude[];
   needs_credentials: { slug: string; note: string }[];
 };
+
+// ------------------------------------------------------------------ preços
+
+export type ComponenteDePreco = {
+  tipo: string;
+  unidade: string;
+  valor: number;
+  moeda: string;
+  condicoes: Record<string, unknown>;
+};
+
+export type LeituraDePreco = {
+  id: number;
+  fonte: string | null;
+  modelo_na_fonte: string;
+  escopo: string;
+  provider: string | null;
+  endpoint: string | null;
+  observado_em: string;
+  componentes: ComponenteDePreco[];
+};
+
+export type PrecosResponse = {
+  atual: LeituraDePreco[];
+  historico: {
+    observado_em: string;
+    fonte: string | null;
+    valor: number;
+    unidade: string;
+    endpoint_id: number | null;
+  }[];
+};
+
+export type PerfilDeCenario = {
+  slug: string;
+  nome: string;
+  requisicoes_mes: number;
+  tokens_entrada: number;
+  tokens_saida: number;
+  tokens_raciocinio: number;
+  fracao_cache_leitura: number;
+  imagens_mes: number;
+  segundos_video_mes: number;
+  minutos_audio_mes: number;
+  caracteres_tts_mes: number;
+};
+
+export type CustoDeCenario = {
+  release_id: number;
+  modelo: string;
+  chave: string;
+  sem_preco: boolean;
+  motivo?: string;
+  total_usd?: number;
+  por_componente?: Record<string, number>;
+  /** O que a fonte não publica. Nunca vira zero. */
+  faltando?: string[];
+  cobertura?: number;
+  completo?: boolean;
+  fonte?: string | null;
+  observado_em?: string;
+};
+
+export type CenarioResponse = {
+  cenario: string;
+  perfil: string | null;
+  modelos: CustoDeCenario[];
+};

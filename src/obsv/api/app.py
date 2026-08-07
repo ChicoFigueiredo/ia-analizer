@@ -817,6 +817,111 @@ def model_providers(release_id: int) -> list[dict[str, Any]]:
         return endpoints_do_release(session, release_id)
 
 
+@api.get("/api/models/{release_id}/prices")
+def model_prices(release_id: int) -> dict[str, Any]:
+    """Preco com unidade declarada, por fonte e por endpoint."""
+    from obsv.pricing import precos_do_release, timeline_de_preco
+
+    with session_scope(get_engine()) as session:
+        return {
+            "atual": precos_do_release(session, release_id),
+            "historico": timeline_de_preco(session, release_id),
+        }
+
+
+class CenarioRequest(BaseModel):
+    perfil: str | None = None
+    releases: list[int] = Field(default_factory=list)
+    nome: str = "cenario"
+    requisicoes_mes: int = 0
+    tokens_entrada: int = 0
+    tokens_saida: int = 0
+    tokens_raciocinio: int = 0
+    fracao_cache_leitura: float = 0.0
+    imagens_mes: int = 0
+    segundos_video_mes: int = 0
+    minutos_audio_mes: int = 0
+    caracteres_tts_mes: int = 0
+
+
+@api.post("/api/scenarios/cost")
+def scenario_cost(payload: CenarioRequest) -> dict[str, Any]:
+    """Quanto custaria o mes, por modelo, com o preco anunciado.
+
+    O que a fonte nao publica entra em `faltando` e derruba a cobertura - nunca
+    vira zero. Total que ignora componente ausente e total errado.
+    """
+    from obsv.db.models import ModelRelease
+    from obsv.pricing import PERFIS, Cenario, custo_de_cenario, leituras_do_release
+
+    if payload.perfil:
+        cenario = PERFIS.get(payload.perfil)
+        if cenario is None:
+            raise HTTPException(
+                404, f"perfil {payload.perfil!r} nao existe. Conhecidos: {', '.join(PERFIS)}"
+            )
+    else:
+        cenario = Cenario(
+            nome=payload.nome,
+            requisicoes_mes=payload.requisicoes_mes,
+            tokens_entrada=payload.tokens_entrada,
+            tokens_saida=payload.tokens_saida,
+            tokens_raciocinio=payload.tokens_raciocinio,
+            fracao_cache_leitura=payload.fracao_cache_leitura,
+            imagens_mes=payload.imagens_mes,
+            segundos_video_mes=payload.segundos_video_mes,
+            minutos_audio_mes=payload.minutos_audio_mes,
+            caracteres_tts_mes=payload.caracteres_tts_mes,
+        )
+
+    with session_scope(get_engine()) as session:
+        saida = []
+        for release_id in payload.releases:
+            release = session.get(ModelRelease, release_id)
+            if release is None:
+                continue
+            leituras = leituras_do_release(session, release_id)
+            if not leituras:
+                saida.append(
+                    {
+                        "release_id": release_id,
+                        "modelo": release.display_name,
+                        "chave": release.canonical_key,
+                        "sem_preco": True,
+                        "motivo": "nenhuma fonte publicou preco para este modelo",
+                    }
+                )
+                continue
+            # A leitura mais recente, preferindo a do modelo (nao a do endpoint).
+            do_modelo = [linha for linha in leituras if linha.scope == "modelo"] or leituras
+            custo = custo_de_cenario(do_modelo[-1], cenario)
+            saida.append(
+                {
+                    "release_id": release_id,
+                    "modelo": release.display_name,
+                    "chave": release.canonical_key,
+                    "sem_preco": False,
+                    "total_usd": custo.total_usd,
+                    "por_componente": custo.por_componente,
+                    "faltando": custo.faltando,
+                    "cobertura": custo.cobertura,
+                    "completo": custo.completo,
+                    "fonte": custo.fonte,
+                    "observado_em": do_modelo[-1].observed_at,
+                }
+            )
+        return {"cenario": cenario.nome, "perfil": payload.perfil, "modelos": saida}
+
+
+@api.get("/api/scenarios")
+def scenario_profiles() -> list[dict[str, Any]]:
+    from dataclasses import asdict as _asdict
+
+    from obsv.pricing import PERFIS
+
+    return [{"slug": slug, **_asdict(cenario)} for slug, cenario in PERFIS.items()]
+
+
 @api.get("/api/identity/review")
 def identity_queue(limit: int = 25, status: str = "pendente") -> dict[str, Any]:
     """Fila de identidade ambigua, com as alternativas e a evidencia."""

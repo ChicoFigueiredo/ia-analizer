@@ -151,6 +151,25 @@ async def fetch_artifact(
     return artifact, content, True
 
 
+def releases_aprovados(session: Session, source_id: int) -> dict[str, int]:
+    """alias exato -> release canonico, so o que ja foi aprovado.
+
+    Serve para ligar preco e endpoint a identidade quando ela ja existe. Sem
+    alias aprovado, o preco entra sem release - e melhor um preco orfao do que
+    um preco pendurado no modelo errado.
+    """
+    from obsv.db.models import ModelAlias
+
+    linhas = session.scalars(
+        select(ModelAlias).where(
+            ModelAlias.source_id == source_id,
+            ModelAlias.review_status == "aprovado",
+            ModelAlias.model_release_id.is_not(None),
+        )
+    )
+    return {alias.alias_text: alias.model_release_id for alias in linhas}
+
+
 def normalize_ref(raw: str) -> str:
     """Forma comparavel de um identificador de modelo.
 

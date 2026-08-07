@@ -76,7 +76,11 @@ async def collect_imagerouter(
         report.warnings.append("conteudo identico ao ultimo artefato - nada novo para importar.")
         return report
 
+    from obsv.collect.base import releases_aprovados
+    from obsv.pricing import componentes_do_imagerouter, registra_precos
+
     observed_at = utcnow_iso()
+    releases = releases_aprovados(session, source.id)
     for model in models:
         slug = model.get("id")
         if not slug:
@@ -108,6 +112,23 @@ async def collect_imagerouter(
                 observed_at=observed_at,
                 artifact_path=artifact.storage_path,
             )
+        )
+        registra_precos(
+            session,
+            model_ref=slug,
+            observed_at=observed_at,
+            componentes=componentes_do_imagerouter(
+                {
+                    "value": as_float(pricing.get("average")),
+                    "min": as_float(pricing.get("min")),
+                    "max": as_float(pricing.get("max")),
+                },
+                {"output": architecture.get("output_modalities")},
+            ),
+            source_id=source.id,
+            source_artifact_id=artifact.id,
+            model_release_id=releases.get(slug),
+            notes="ImageRouter cobra por geracao; nao existe preco por token aqui.",
         )
         report.inserted += 1
 

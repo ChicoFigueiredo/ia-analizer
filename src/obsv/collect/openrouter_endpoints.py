@@ -41,6 +41,7 @@ from obsv.db.models import (
     SourceArtifact,
 )
 from obsv.db.session import utcnow_iso
+from obsv.pricing import componentes_do_openrouter, registra_precos
 
 SPEC: SourceSpec = OPENROUTER_SPEC
 
@@ -280,6 +281,18 @@ async def collect_openrouter_endpoints(
                         supported_parameters_json=bruto.get("supported_parameters") or [],
                         pricing_json=bruto.get("pricing") or {},
                     )
+                )
+                registra_precos(
+                    session,
+                    model_ref=slug,
+                    observed_at=agora,
+                    componentes=componentes_do_openrouter(bruto.get("pricing") or {}),
+                    source_id=source.id,
+                    source_artifact_id=artifact.id,
+                    provider_endpoint_id=endpoint.id,
+                    model_release_id=release_id,
+                    scope="endpoint",
+                    notes=f"preco do endpoint {endpoint.source_endpoint_id}",
                 )
                 report.inserted += 1
 

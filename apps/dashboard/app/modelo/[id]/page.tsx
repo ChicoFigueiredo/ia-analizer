@@ -2,15 +2,22 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { use } from "react";
+import { use, useState } from "react";
 
 import { useFilters } from "@/app/providers";
-import { Card, Empty, Mono, Scroll, Tag } from "@/components/ui";
+import { Card, Empty, Mono, Scroll, Tag, Warning } from "@/components/ui";
 import { api, keys } from "@/lib/api";
 
 const TH = "px-3 py-2 text-left text-xs font-semibold text-[var(--text-muted)] whitespace-nowrap";
 const TD = "px-3 py-2 border-t border-[var(--border)] align-top";
 const INT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
+// Dinheiro fica em formato en-US no painel inteiro ($1,234.56). Misturar com o
+// separador pt-BR na mesma tela faz "$2.205" parecer dois dólares e vinte.
+const USD = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 2,
+});
 
 const perMilhao = (v: number | null) => (v === null ? "—" : `$${(v * 1e6).toFixed(2)}`);
 
@@ -20,6 +27,160 @@ function Campo({ rotulo, valor }: { rotulo: string; valor: React.ReactNode }) {
       <dt className="text-xs text-[var(--text-muted)]">{rotulo}</dt>
       <dd className="text-sm">{valor ?? "—"}</dd>
     </div>
+  );
+}
+
+/** Rótulos legíveis para os tipos de componente de preço. */
+const TIPO: Record<string, string> = {
+  token_entrada: "entrada",
+  token_saida: "saída",
+  token_raciocinio: "raciocínio",
+  cache_leitura: "leitura de cache",
+  cache_escrita: "escrita de cache",
+  requisicao: "por requisição",
+  busca_web: "busca web",
+  imagem: "por imagem",
+  video: "por segundo de vídeo",
+  audio_saida: "áudio gerado",
+  audio_entrada: "áudio transcrito",
+};
+
+function valorLegivel(componente: { valor: number; unidade: string }): string {
+  if (componente.unidade === "usd_por_token") {
+    return `$${(componente.valor * 1e6).toFixed(2)} / M tokens`;
+  }
+  if (componente.unidade === "usd_por_requisicao") return `$${componente.valor} / requisição`;
+  if (componente.unidade === "usd_por_geracao") return `$${componente.valor} / geração`;
+  if (componente.unidade === "usd_por_imagem") return `$${componente.valor} / imagem`;
+  return `$${componente.valor} · ${componente.unidade}`;
+}
+
+/**
+ * Preço com a unidade que a fonte usa — nunca convertido à força.
+ *
+ * Duas colunas de token descrevem texto e mais nada: imagem cobra por imagem,
+ * vídeo por segundo, TTS por caractere. Converter entre grandezas produziria um
+ * número que parece comparável e não é.
+ */
+function Precos({ releaseId }: { releaseId: number }) {
+  const precos = useQuery({
+    queryKey: keys.prices(releaseId),
+    queryFn: () => api.prices(releaseId),
+    enabled: Number.isFinite(releaseId),
+  });
+  const perfis = useQuery({
+    queryKey: keys.scenarioProfiles,
+    queryFn: () => api.scenarioProfiles(),
+  });
+  const [perfil, setPerfil] = useState("edulingo-conversa");
+  const custo = useQuery({
+    queryKey: keys.scenarioCost(perfil, [releaseId]),
+    queryFn: () => api.scenarioCost({ perfil, releases: [releaseId] }),
+    enabled: Number.isFinite(releaseId),
+  });
+
+  const leituras = precos.data?.atual ?? [];
+  const doModelo = leituras.filter((l) => l.escopo === "modelo");
+  const simulacao = custo.data?.modelos?.[0];
+
+  return (
+    <Card
+      title="Preço por unidade"
+      subtitle="Cada componente com a unidade que a fonte publica. Nada é convertido entre grandezas — preço por imagem não vira preço por token."
+    >
+      {leituras.length === 0 ? (
+        <Empty>
+          Nenhum preço com unidade declarada ainda. Rode{" "}
+          <Mono>bun run obsv catalog prices-backfill</Mono>.
+        </Empty>
+      ) : (
+        <Scroll>
+          <table className="tnum w-full text-sm">
+            <thead>
+              <tr>
+                <th className={TH}>fonte</th>
+                <th className={TH}>escopo</th>
+                <th className={TH}>componente</th>
+                <th className={`${TH} text-right`}>valor</th>
+                <th className={TH}>condições</th>
+                <th className={TH}>observado em</th>
+              </tr>
+            </thead>
+            <tbody>
+              {leituras.flatMap((leitura) =>
+                leitura.componentes.map((componente) => (
+                  <tr key={`${leitura.id}-${componente.tipo}-${componente.unidade}`}>
+                    <td className={TD}>
+                      <Tag>{leitura.fonte ?? "—"}</Tag>
+                    </td>
+                    <td className={`${TD} text-xs`}>
+                      {leitura.endpoint ? `${leitura.provider} · ${leitura.endpoint}` : "modelo"}
+                    </td>
+                    <td className={TD}>{TIPO[componente.tipo] ?? componente.tipo}</td>
+                    <td className={`${TD} text-right`}>{valorLegivel(componente)}</td>
+                    <td className={`${TD} text-xs`}>
+                      {Object.entries(componente.condicoes ?? {})
+                        .map(([k, v]) => `${k}=${v}`)
+                        .join(", ") || "—"}
+                    </td>
+                    <td className={`${TD} text-xs`}>{leitura.observado_em.slice(0, 19)}</td>
+                  </tr>
+                )),
+              )}
+            </tbody>
+          </table>
+        </Scroll>
+      )}
+
+      {doModelo.length > 0 ? (
+        <div className="mt-6 border-t border-[var(--border)] pt-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 className="eyebrow">Quanto custaria por mês</h3>
+            <select
+              className="field text-xs"
+              value={perfil}
+              onChange={(e) => setPerfil(e.target.value)}
+              aria-label="perfil de uso"
+            >
+              {(perfis.data ?? []).map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {p.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {simulacao?.sem_preco ? (
+            <Empty>{simulacao.motivo}</Empty>
+          ) : simulacao ? (
+            <div className="mt-3">
+              <p className="tnum text-2xl font-semibold">
+                {USD.format(simulacao.total_usd ?? 0)}
+                <span className="ml-2 text-sm font-normal text-[var(--text-muted)]">
+                  / mês · preço anunciado
+                </span>
+              </p>
+              <ul className="mt-2 flex flex-wrap gap-4 text-xs text-[var(--text-secondary)]">
+                {Object.entries(simulacao.por_componente ?? {}).map(([tipo, valor]) => (
+                  <li key={tipo}>
+                    {TIPO[tipo] ?? tipo}: <strong>{USD.format(valor)}</strong>
+                  </li>
+                ))}
+              </ul>
+              {simulacao.completo ? null : (
+                <div className="mt-3">
+                  <Warning>
+                    Cobertura de {Math.round((simulacao.cobertura ?? 0) * 100)}%. Falta:{" "}
+                    {(simulacao.faltando ?? []).join("; ")}. O total <strong>não</strong> inclui
+                    esses itens — tratar ausência como zero produziria um total errado.
+                  </Warning>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </Card>
   );
 }
 
@@ -222,6 +383,8 @@ export default function PerfilDoModelo({ params }: { params: Promise<{ id: strin
           </Scroll>
         )}
       </Card>
+
+      <Precos releaseId={releaseId} />
 
       <Card
         title="Benchmarks externos"

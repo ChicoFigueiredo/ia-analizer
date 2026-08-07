@@ -1,5 +1,8 @@
 import type {
   AttemptDetail,
+  CenarioResponse,
+  PerfilDeCenario,
+  PrecosResponse,
   FontesResponse,
   Mudanca,
   SnapshotDetalhe,
@@ -117,6 +120,17 @@ export const api = {
   models: (search?: string) =>
     get<ModelosResponse>(`/api/models${search ? `?search=${encodeURIComponent(search)}` : ""}`),
   model: (id: number) => get<PerfilModelo>(`/api/models/${id}`),
+  prices: (id: number) => get<PrecosResponse>(`/api/models/${id}/prices`),
+  scenarioProfiles: () => get<PerfilDeCenario[]>("/api/scenarios"),
+  scenarioCost: async (body: { perfil: string; releases: number[] }) => {
+    const res = await fetch("/api/scenarios/cost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new ApiError((await res.text()).slice(0, 300), { status: res.status });
+    return res.json() as Promise<CenarioResponse>;
+  },
   identityQueue: (status = "pendente") =>
     get<FilaIdentidade>(`/api/identity/review?status=${encodeURIComponent(status)}&limit=50`),
   decideIdentity: async (
@@ -165,4 +179,8 @@ export const keys = {
   snapshots: ["snapshots"] as const,
   snapshot: (id: number) => ["snapshot", id] as const,
   snapshotChanges: (id: number, severity: string) => ["snapshot-changes", id, severity] as const,
+  prices: (id: number) => ["prices", id] as const,
+  scenarioProfiles: ["scenario-profiles"] as const,
+  scenarioCost: (perfil: string, releases: number[]) =>
+    ["scenario-cost", perfil, releases.join(",")] as const,
 };

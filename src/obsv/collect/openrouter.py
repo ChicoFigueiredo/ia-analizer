@@ -18,6 +18,7 @@ from obsv.collect.base import (
     as_float,
     fetch_artifact,
     get_or_create_source,
+    releases_aprovados,
 )
 from obsv.core.settings import Settings, get_settings
 from obsv.db.models import CatalogModelSnapshot
@@ -84,7 +85,10 @@ async def collect_openrouter(
         report.warnings.append("conteudo identico ao ultimo artefato - nada novo para importar.")
         return report
 
+    from obsv.pricing import componentes_do_openrouter, registra_precos
+
     observed_at = utcnow_iso()
+    releases = releases_aprovados(session, source.id)
     for model in models:
         slug = model.get("id")
         if not slug or (wanted and slug not in wanted):
@@ -109,6 +113,17 @@ async def collect_openrouter(
                 observed_at=observed_at,
                 artifact_path=artifact.storage_path,
             )
+        )
+        # Preco tambem entra com unidade declarada. As colunas de token acima
+        # continuam preenchidas: a UI migra depois, com teste em cima delas.
+        registra_precos(
+            session,
+            model_ref=slug,
+            observed_at=observed_at,
+            componentes=componentes_do_openrouter(pricing),
+            source_id=source.id,
+            source_artifact_id=artifact.id,
+            model_release_id=releases.get(slug),
         )
         report.inserted += 1
 
