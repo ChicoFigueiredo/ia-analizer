@@ -1,7 +1,7 @@
 # Checklist do observatório — estado vivo
 
 **Última atualização:** 6 de agosto de 2026 · branch `feat/observatorio-v2`
-**Baseline:** `bun run check` verde — ruff · 191 testes · ESLint + `tsc`
+**Baseline:** `bun run check` verde — ruff · 199 testes · ESLint + `tsc`
 
 Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado · `[🔒]` bloqueado
 (credencial/licença/termos) · `[-]` decidido não fazer, com motivo.
@@ -21,8 +21,8 @@ Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado ·
 | D — multimídia | 31 | 0 | `[ ]` |
 | E — EduLingo | 27 | 0 | `[ ]` |
 | F — agente | 21 | 0 | `[ ]` |
-| G — operação | 17 | 0 | `[ ]` |
-| **total** | **259** | **109** | |
+| G — operação | 17 | 11 | `[~]` scheduler e Docker |
+| **total** | **259** | **120** | |
 
 Invariantes que nunca podem regredir (verificados por teste, ver §H):
 `spec_sha256` · `config_hash` · retomada de execução · orçamento · cegueira do juiz ·
@@ -271,16 +271,25 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 - [ ] fontes editoriais + rubrica de confiabilidade
 - [ ] claims viram hipótese de teste, nunca benchmark oficial
 
-## G. Operação
+## G. Operação  `[~]`
 
-- [ ] scheduler local, cadência por fonte, mesmo pipeline do botão
-- [ ] `docker-compose.yml`: api, dashboard, worker
-- [ ] `bun run setup` / `bun run dev` continuam funcionando
+- [x] scheduler local com cadência por fonte, usando **o mesmo pipeline** do botão
+- [x] só coleta o que venceu — respeitar a cadência é respeitar o rate limit da fonte
+- [x] falha não zera o relógio: a fonte continua vencida até dar certo
+- [x] fonte sem coletor não entra na agenda (agendar coleta que não existe é prometer o que não se cumpre)
+- [x] `obsv snapshot due` mostra o que venceu e quando cada fonte vence de novo
+- [x] `docker-compose.yml` com api, worker e dashboard, SQLite em volume nomeado
+- [x] Dockerfile da API/worker e do painel — **as duas imagens foram construídas e executadas**
+- [x] `OBSV_ROOT` para que política, suites e leaderboards sejam achados dentro do container
+- [x] `bun run setup` / `bun run dev` continuam funcionando fora do Docker
+- [x] segredos vêm do `.env` do host em tempo de execução; nunca entram na imagem
+- [x] testes do agendador (8): vencida, em dia, desabilitada, sem coletor, ciclo coleta só o vencido, ciclo vazio não fotografa, falha continua vencida
 - [ ] backup do SQLite + integrity check + teste de restore
-- [ ] exportação CSV/JSON/Markdown/PNG com snapshot, filtros, versões e fontes
+- [ ] exportação com snapshot, filtros e versões no cabeçalho
 - [ ] FTS5 na busca
 - [ ] testes de contrato separados, executáveis contra API real
-- [ ] monitoramento de fonte e alertas
+- [ ] alertas (hoje o painel mostra o estado; não avisa sozinho)
+- [ ] edição de cadência pela UI (hoje a cadência vem do registro no código)
 
 ---
 
@@ -307,6 +316,9 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 | 2026-08-06 | `docs/gap-analysis-v2.md` — 43 requisitos auditados; baseline 102 testes verde |
 | 2026-08-06 | Checklist criado; início da Fase A fatia 1 (identidade canônica) |
 | 2026-08-06 | **A1 entregue** — migration `84126b794e87`, `obsv.identity`, 5 rotas, 3 telas, 26 testes. `bun run check` verde com 128 testes |
+| 2026-08-07 | **G: scheduler e Docker** — worker com cadência por fonte pelo mesmo pipeline do botão; imagens de API e painel construídas e executadas de verdade |
+| 2026-08-07 | Defeito achado no container: `settings.root` apontava para `site-packages`, então política, suites e leaderboards sumiam. `OBSV_ROOT` resolve |
+| 2026-08-07 | Defeito no `obsv init`: o fallback silencioso criava schema por fora e deixava o banco sem revisão, quebrando a próxima migration sem explicar. Agora carimba ou falha explicando |
 | 2026-08-07 | **C: motor de leaderboard** com 6 recortes declarados, procedência por linha e scatter com Pareto. Defeito corrigido: preço de catálogo aparecia como `1.00e-8` por token em vez de por milhão |
 | 2026-08-07 | Defeito na origem: observações novas do DeepSWE chegavam sem identidade porque só o backfill ligava. Agora o coletor resolve na coleta — senão todo update do leaderboard reintroduz linhas órfãs |
 | 2026-08-07 | **Home** (`/`) com fotografia, filas, catálogo, mudanças e gasto; `/meus-benchmarks` passou a ser a tela do ranking |

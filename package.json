@@ -25,6 +25,8 @@
     "snapshot:list": "bash scripts/obsv.sh snapshot list",
     "snapshot:show": "bash scripts/obsv.sh snapshot show",
     "snapshot:diff": "bash scripts/obsv.sh snapshot diff",
+    "snapshot:due": "bash scripts/obsv.sh snapshot due",
+    "scheduler": "bash scripts/obsv.sh snapshot scheduler",
     "benchmarks": "bash scripts/obsv.sh benchmarks",
     "leaderboard": "bash scripts/obsv.sh leaderboard",
     "catalog:sync": "bash scripts/obsv.sh collect openrouter",
@@ -52,6 +54,10 @@
     "review:next": "bash scripts/obsv.sh review next",
 
     "demo": "bash scripts/demo.sh",
+
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
 
     "test": "bash scripts/py.sh pytest -q",
     "lint": "bash scripts/py.sh ruff check . && bash scripts/py.sh ruff format --check .",

@@ -105,15 +105,40 @@ def _alembic_config():
 @app.command()
 def init() -> None:
     """Cria diretorios de dados e aplica as migrations."""
+    from alembic import command
+    from alembic.runtime.migration import MigrationContext
+    from sqlalchemy import inspect
+
     settings = get_settings()
     settings.ensure_dirs()
-    try:
-        from alembic import command
+    engine = get_engine(settings)
 
-        command.upgrade(_alembic_config(), "head")
-    except Exception as exc:  # noqa: BLE001 - fallback util em ambiente sem alembic
-        console.print(f"[yellow]alembic indisponivel ({exc}); criando schema direto[/]")
-        create_all(get_engine(settings))
+    inspetor = inspect(engine)
+    tabelas = set(inspetor.get_table_names())
+    with engine.connect() as conexao:
+        versao = MigrationContext.configure(conexao).get_current_revision()
+
+    if tabelas and versao is None:
+        # Banco criado antes do controle de versao (ou por um fallback antigo).
+        # Carimbar e explicito de proposito: recriar apagaria dado, e seguir sem
+        # versao faria a proxima migration falhar sem explicar por que.
+        console.print(
+            "[yellow]aviso[/] o banco tem tabelas mas nenhuma revisao registrada. "
+            "Carimbando em head; se o schema for antigo, rode "
+            "[bold]obsv db upgrade[/] depois e confira o resultado."
+        )
+        command.stamp(_alembic_config(), "head")
+    else:
+        try:
+            command.upgrade(_alembic_config(), "head")
+        except Exception as exc:  # noqa: BLE001
+            if tabelas:
+                # Falhar aqui e melhor do que criar schema por fora: um banco
+                # sem versao quebra a proxima migration sem dizer o motivo.
+                _fail(f"as migrations falharam e o banco NAO esta vazio: {exc}")
+            console.print(f"[yellow]alembic indisponivel ({exc}); criando schema direto[/]")
+            create_all(engine)
+
     console.print(f"[green]ok[/] banco em {settings.db_url}")
     console.print(f"[green]ok[/] dados em {settings.data_dir}")
     for warning in settings.warnings():
@@ -1179,6 +1204,79 @@ def snapshot_create_cmd(
         console.print(f"  {marca} {fonte.slug}: {fonte.error}")
     if relatorio.mudancas:
         console.print(f"\nveja o que mudou: [bold]obsv snapshot show {relatorio.snapshot_id}[/]")
+
+
+@snapshot_app.command("scheduler")
+def snapshot_scheduler(
+    intervalo: Annotated[
+        int, typer.Option("--intervalo", help="segundos entre verificacoes")
+    ] = 300,
+    ciclos: Annotated[
+        int | None, typer.Option("--ciclos", help="para depois de N verificacoes")
+    ] = None,
+    endpoints_limit: Annotated[int, typer.Option("--endpoints-limit")] = 25,
+) -> None:
+    """Tira fotografia quando a cadencia de alguma fonte vence.
+
+    Usa o MESMO pipeline do botao do painel: se tivesse caminho proprio, os dois
+    divergiriam e o dado agendado passaria a seguir regras diferentes.
+    """
+    from obsv.snapshot import loop
+
+    settings = get_settings()
+    console.print(
+        f"agendador ativo · verifica a cada {intervalo}s · "
+        f"{'para apos ' + str(ciclos) + ' ciclos' if ciclos else 'sem limite de ciclos'}"
+    )
+
+    def _ciclo(report) -> None:
+        if not report.vencidas:
+            console.print("[dim]nada venceu neste ciclo[/]")
+            return
+        console.print(
+            f"[green]fotografia {report.snapshot_id}[/] ({report.status}) · "
+            f"{report.mudancas} mudancas · venceram: " + ", ".join(v.slug for v in report.vencidas)
+        )
+
+    try:
+        asyncio.run(
+            loop(
+                get_engine(settings),
+                settings=settings,
+                intervalo=intervalo,
+                max_ciclos=ciclos,
+                endpoints_limit=endpoints_limit,
+                on_ciclo=_ciclo,
+            )
+        )
+    except KeyboardInterrupt:
+        console.print("\n[yellow]agendador interrompido[/]")
+
+
+@snapshot_app.command("due")
+def snapshot_due() -> None:
+    """O que venceu e quando cada fonte vence de novo."""
+    from obsv.snapshot import fontes_vencidas, proxima_janela
+
+    with session_scope(get_engine()) as session:
+        vencidas = fontes_vencidas(session)
+        janela = proxima_janela(session)
+
+    table = Table(title="cadencia das fontes")
+    table.add_column("fonte")
+    table.add_column("venceu?")
+    table.add_column("proxima janela")
+    table.add_column("motivo")
+    vencidas_por_slug = {v.slug: v for v in vencidas}
+    for slug, quando in sorted(janela.items()):
+        venceu = slug in vencidas_por_slug
+        table.add_row(
+            slug,
+            "[yellow]sim[/]" if venceu else "nao",
+            quando or "-",
+            vencidas_por_slug[slug].motivo if venceu else "",
+        )
+    console.print(table)
 
 
 @snapshot_app.command("list")

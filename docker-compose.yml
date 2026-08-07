@@ -1,0 +1,67 @@
+# Execução reproduzível dos três processos do observatório.
+#
+# O SQLite fica num volume nomeado, compartilhado pela API e pelo worker. Só o
+# worker escreve durante a coleta: dois coletores gravando em paralelo dariam
+# `database is locked`, e é por isso que o agendador é um serviço só.
+#
+# `bun run setup` + `bun run dev` continuam funcionando fora do Docker, sem
+# nenhuma diferença de comportamento — é o mesmo código e o mesmo pipeline.
+
+services:
+  api:
+    build: .
+    command: uvicorn obsv.api.app:api --host 0.0.0.0 --port 8787
+    environment:
+      OBSV_DATA_DIR: /data
+      OBSV_DB_URL: sqlite+pysqlite:////data/observatory.sqlite
+      # Chaves nunca entram na imagem: vêm do .env do host, em tempo de execução.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OBSV_AGENT_API_KEY: ${OBSV_AGENT_API_KEY:-}
+      ARTIFICIAL_ANALYSIS_API_KEY: ${ARTIFICIAL_ANALYSIS_API_KEY:-}
+      LLM_STATS_API_KEY: ${LLM_STATS_API_KEY:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      FAL_KEY: ${FAL_KEY:-}
+    volumes:
+      - dados:/data
+    ports:
+      - "8787:8787"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8787/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    build: .
+    # O agendador só coleta o que venceu a cadência declarada — respeitar a
+    # cadência é respeitar o rate limit da fonte.
+    command: obsv snapshot scheduler --intervalo 900
+    environment:
+      OBSV_DATA_DIR: /data
+      OBSV_DB_URL: sqlite+pysqlite:////data/observatory.sqlite
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OBSV_AGENT_API_KEY: ${OBSV_AGENT_API_KEY:-}
+      ARTIFICIAL_ANALYSIS_API_KEY: ${ARTIFICIAL_ANALYSIS_API_KEY:-}
+      LLM_STATS_API_KEY: ${LLM_STATS_API_KEY:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      FAL_KEY: ${FAL_KEY:-}
+    volumes:
+      - dados:/data
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ./apps/dashboard
+    environment:
+      # O painel fala com a API por rewrite do servidor: não há CORS nem
+      # endereço de API no bundle do cliente.
+      OBSV_API_URL: http://api:8787
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  dados:

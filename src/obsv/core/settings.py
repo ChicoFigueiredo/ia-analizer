@@ -9,6 +9,15 @@ from dotenv import load_dotenv
 
 
 def _project_root() -> Path:
+    """Onde moram os arquivos versionados: suites, politica, leaderboards.
+
+    Em desenvolvimento e a raiz do repositorio, deduzida do proprio arquivo. Num
+    container o pacote esta instalado em site-packages e essa deducao aponta
+    para o lugar errado - por isso `OBSV_ROOT` existe e tem prioridade.
+    """
+    declarada = os.getenv("OBSV_ROOT")
+    if declarada:
+        return Path(declarada).resolve()
     return Path(__file__).resolve().parents[3]
 
 
@@ -54,6 +63,9 @@ def _resolve(root: Path, value: str) -> Path:
 
 
 def load_settings() -> Settings:
+    # `.env` do diretorio atual tambem conta: e assim que o docker-compose e o
+    # `bun run dev` acham a mesma configuracao sem duplicar arquivo.
+    load_dotenv(Path.cwd() / ".env")
     root = _project_root()
     load_dotenv(root / ".env")
 
