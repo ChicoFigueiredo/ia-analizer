@@ -672,3 +672,34 @@ export type ComparacaoResponse = {
   componentes_todos: string[];
   avisos: string[];
 };
+
+// --------------------------------------------------------------------- home
+
+export type HomeResponse = {
+  snapshot: SnapshotResumo | null;
+  fontes: {
+    total: number;
+    por_estado: Record<string, number>;
+    velhas_ou_com_erro: { slug: string; estado: string; ultimo_erro: string | null }[];
+    sem_credencial: { slug: string; variavel: string | null }[];
+  };
+  catalogo: {
+    modelos_canonicos: number;
+    fotografias_de_catalogo: number;
+    endpoints: number;
+    aliases: number;
+  };
+  mudancas: {
+    tipo: string;
+    chave: string;
+    campo: string | null;
+    mudanca: string;
+    severidade: string;
+    antes: unknown;
+    depois: unknown;
+    pct: number | null;
+  }[];
+  filas: { identidade: number; revisao_humana: number };
+  execucoes: { id: number; suite: string; status: string; criada_em: string }[];
+  gasto_total_usd: number;
+};

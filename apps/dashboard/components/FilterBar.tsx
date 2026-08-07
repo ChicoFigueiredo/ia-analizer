@@ -1,16 +1,36 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { usePathname } from "next/navigation";
 
 import { useFilters } from "@/app/providers";
 import { api, keys } from "@/lib/api";
 
+// A barra escolhe execucao e perfil de pesos. Nas telas de catalogo, fontes e
+// fotografia ela nao muda nada - e um controle que nao faz nada e pior do que
+// controle nenhum: sugere que a tela depende dele.
+const TELAS_COM_EXECUCAO = ["/meus-benchmarks", "/execucoes", "/revisao"];
+
 export function FilterBar() {
+  const pathname = usePathname();
   const { runId, profile, apiOffline, setRunId, setProfile } = useFilters();
 
   const runs = useQuery({ queryKey: keys.runs, queryFn: api.runs });
   const profiles = useQuery({ queryKey: keys.profiles, queryFn: api.profiles });
   const health = useQuery({ queryKey: keys.health, queryFn: api.health });
+
+  if (!TELAS_COM_EXECUCAO.some((rota) => pathname.startsWith(rota))) {
+    return (
+      <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
+        {health.data ? (
+          <span className="font-[family-name:var(--font-mono)] text-xs text-[var(--text-muted)]">
+            juiz: {health.data.judge_model}
+            {health.data.agent_key_configured ? "" : " · sem chave dedicada"}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">

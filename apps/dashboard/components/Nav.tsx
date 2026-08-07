@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 const LINKS = [
-  { href: "/", label: "Meus benchmarks", hint: "suites próprias, ranking e dimensões" },
+  { href: "/", label: "Início", hint: "última fotografia, filas e alertas" },
+  { href: "/meus-benchmarks", label: "Meus benchmarks", hint: "suites próprias, ranking e dimensões" },
   { href: "/execucoes", label: "Execuções", hint: "resposta, notas e procedência" },
   { href: "/revisao", label: "Revisão humana", hint: "fila às cegas" },
   { href: "/externos", label: "Benchmarks externos", hint: "DeepSWE e outras fontes" },

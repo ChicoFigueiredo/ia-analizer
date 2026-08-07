@@ -1,5 +1,6 @@
 import type {
   AttemptDetail,
+  HomeResponse,
   ComparacaoResponse,
   CenarioResponse,
   PerfilDeCenario,
@@ -65,6 +66,7 @@ async function get<T>(path: string): Promise<T> {
 
 export const api = {
   health: () => get<Health>("/api/health"),
+  home: () => get<HomeResponse>("/api/home"),
   runs: () => get<RunSummary[]>("/api/runs"),
   profiles: () => get<Profile[]>("/api/profiles"),
   leaderboard: (runId: number, profile?: string) =>
@@ -163,6 +165,7 @@ export const api = {
 
 export const keys = {
   health: ["health"] as const,
+  home: ["home"] as const,
   runs: ["runs"] as const,
   profiles: ["profiles"] as const,
   leaderboard: (runId: number, profile: string) => ["leaderboard", runId, profile] as const,

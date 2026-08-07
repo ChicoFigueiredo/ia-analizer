@@ -204,6 +204,13 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 
 ## C. Leaderboards
 
+> **Home entregue** (fora da ordem, porque junta o que as fatias A e B produziram):
+> última fotografia com fontes ok/falha/pulada, contagem do catálogo, filas de identidade e
+> de revisão, mudanças de severidade alta/média, gasto real acumulado e execuções recentes.
+> A barra de execução/perfil some nas telas que não a usam — controle que não faz nada é pior
+> do que controle nenhum.
+
+
 - [ ] motor genérico sobre definição versionada
 - [ ] Language · PT-BR · EN · ES · FR · EduLingo
 - [ ] Code · Agentic Code
@@ -291,6 +298,7 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 | 2026-08-06 | `docs/gap-analysis-v2.md` — 43 requisitos auditados; baseline 102 testes verde |
 | 2026-08-06 | Checklist criado; início da Fase A fatia 1 (identidade canônica) |
 | 2026-08-06 | **A1 entregue** — migration `84126b794e87`, `obsv.identity`, 5 rotas, 3 telas, 26 testes. `bun run check` verde com 128 testes |
+| 2026-08-07 | **Home** (`/`) com fotografia, filas, catálogo, mudanças e gasto; `/meus-benchmarks` passou a ser a tela do ranking |
 | 2026-08-07 | **B: comparador 2–20** por identidade canônica, com "só campos comuns", preço por componente e custo mensal por cenário |
 | 2026-08-07 | **B: Hugging Face** — coletor com commit SHA obrigatório, lista monitorada versionada, enriquecimento de release sem sobrescrita, 11 testes. `Qwen/Qwen3-235B-A22B` do Hub casou com `qwen/qwen3-235b-a22b` do gateway |
 | 2026-08-07 | **A4 entregue** — migration `661da3f150a0`, `obsv.pricing` com unidade declarada, simulador de cenário, 18 testes. 170 testes verdes. **Fase A completa** |

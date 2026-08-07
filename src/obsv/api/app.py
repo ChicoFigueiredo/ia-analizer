@@ -57,6 +57,104 @@ def health() -> dict[str, Any]:
     }
 
 
+@api.get("/api/home")
+def home() -> dict[str, Any]:
+    """O resumo que a especificacao pede na secao 18.1.
+
+    Um numero que nao pode faltar aqui: quantas fontes estao velhas. Um painel
+    que mostra so o que deu certo faz dado de tres semanas atras parecer de
+    hoje.
+    """
+    from obsv.db.models import (
+        CatalogModelSnapshot,
+        ModelAlias,
+        ModelRelease,
+        ProviderEndpoint,
+        SnapshotChange,
+    )
+    from obsv.snapshot import estado_das_fontes, lista_snapshots
+
+    with session_scope(get_engine()) as session:
+        snapshots = lista_snapshots(session, limit=1)
+        ultimo = snapshots[0] if snapshots else None
+
+        fontes = estado_das_fontes(session)
+        por_estado: dict[str, int] = {}
+        for fonte in fontes:
+            por_estado[fonte["estado"]] = por_estado.get(fonte["estado"], 0) + 1
+
+        mudancas = []
+        if ultimo:
+            mudancas = [
+                {
+                    "tipo": m.entity_type,
+                    "chave": m.entity_key,
+                    "campo": m.field_path,
+                    "mudanca": m.change_type,
+                    "severidade": m.severity,
+                    "antes": (m.old_value_json or {}).get("valor"),
+                    "depois": (m.new_value_json or {}).get("valor"),
+                    "pct": m.pct,
+                }
+                for m in session.scalars(
+                    select(SnapshotChange)
+                    .where(
+                        SnapshotChange.snapshot_id == ultimo["id"],
+                        SnapshotChange.severity.in_(("alta", "media")),
+                    )
+                    .limit(12)
+                )
+            ]
+
+        execucoes = list(session.scalars(select(Run).order_by(Run.id.desc()).limit(3)))
+        gasto = session.scalar(select(func.sum(Attempt.cost_usd))) or 0.0
+        fila = session.scalar(
+            select(func.count(ModelAlias.id)).where(ModelAlias.review_status == "pendente")
+        )
+        revisao_humana = session.scalar(
+            select(func.count(HumanReviewTask.id)).where(HumanReviewTask.status == "pending")
+        )
+
+        return {
+            "snapshot": ultimo,
+            "fontes": {
+                "total": len(fontes),
+                "por_estado": por_estado,
+                "velhas_ou_com_erro": [
+                    {"slug": f["slug"], "estado": f["estado"], "ultimo_erro": f["ultimo_erro"]}
+                    for f in fontes
+                    if f["estado"] in {"stale", "com_erro"}
+                ],
+                "sem_credencial": [
+                    {"slug": f["slug"], "variavel": f["auth_env_var"]}
+                    for f in fontes
+                    if f["estado"] == "needs_auth"
+                ],
+            },
+            "catalogo": {
+                "modelos_canonicos": session.scalar(select(func.count(ModelRelease.id))) or 0,
+                "fotografias_de_catalogo": session.scalar(
+                    select(func.count(CatalogModelSnapshot.id))
+                )
+                or 0,
+                "endpoints": session.scalar(select(func.count(ProviderEndpoint.id))) or 0,
+                "aliases": session.scalar(select(func.count(ModelAlias.id))) or 0,
+            },
+            "mudancas": mudancas,
+            "filas": {"identidade": fila or 0, "revisao_humana": revisao_humana or 0},
+            "execucoes": [
+                {
+                    "id": run.id,
+                    "suite": run.suite_version.suite_slug,
+                    "status": run.status,
+                    "criada_em": run.created_at,
+                }
+                for run in execucoes
+            ],
+            "gasto_total_usd": round(gasto, 6),
+        }
+
+
 @api.get("/api/profiles")
 def profiles() -> list[dict[str, Any]]:
     out = []
