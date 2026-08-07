@@ -11,6 +11,7 @@ from obsv.identity.parse import ParsedAlias, normalize_alias, parse_alias
 from obsv.identity.queries import (
     ModeloResumo,
     alias_de_release,
+    endpoints_do_release,
     fila_de_revisao,
     lista_modelos,
     perfil_do_modelo,
@@ -43,6 +44,7 @@ __all__ = [
     "apply_decision",
     "backfill",
     "canonical_key",
+    "endpoints_do_release",
     "fila_de_revisao",
     "get_or_create_alias",
     "get_or_create_creator",

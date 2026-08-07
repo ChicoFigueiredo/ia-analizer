@@ -120,6 +120,64 @@ export default function PerfilDoModelo({ params }: { params: Promise<{ id: strin
       </Card>
 
       <Card
+        title="Quem serve este modelo"
+        subtitle="Provider, região, quantização e preço são do endpoint — não do modelo. O mesmo modelo sai de vários lugares por preços diferentes."
+      >
+        {dados.endpoints.length === 0 ? (
+          <Empty>
+            Nenhum endpoint coletado. Rode <Mono>bun run collect openrouter-endpoints</Mono>.
+          </Empty>
+        ) : (
+          <Scroll>
+            <table className="tnum w-full text-sm">
+              <thead>
+                <tr>
+                  <th className={TH}>provider</th>
+                  <th className={TH}>endpoint</th>
+                  <th className={TH}>região</th>
+                  <th className={TH}>quantização</th>
+                  <th className={`${TH} text-right`}>contexto</th>
+                  <th className={`${TH} text-right`}>entrada $/M</th>
+                  <th className={`${TH} text-right`}>saída $/M</th>
+                  <th className={`${TH} text-right`}>uptime 30m</th>
+                  <th className={TH}>serve</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dados.endpoints.map((e) => (
+                  <tr key={e.id}>
+                    <td className={TD}>{e.provider}</td>
+                    <td className={`${TD} font-[family-name:var(--font-mono)] text-xs`}>
+                      {e.endpoint_id}
+                    </td>
+                    <td className={TD}>{e.regiao ?? "—"}</td>
+                    <td className={TD}>
+                      {e.quantizacao ? <Tag>{e.quantizacao}</Tag> : "—"}
+                    </td>
+                    <td className={`${TD} text-right`}>
+                      {e.contexto ? INT.format(e.contexto) : "—"}
+                    </td>
+                    <td className={`${TD} text-right`}>{perMilhao(e.entrada_usd)}</td>
+                    <td className={`${TD} text-right`}>{perMilhao(e.saida_usd)}</td>
+                    <td className={`${TD} text-right`}>
+                      {e.uptime_30m === null ? "—" : `${e.uptime_30m.toFixed(1)}%`}
+                    </td>
+                    <td className={`${TD} font-[family-name:var(--font-mono)] text-xs`}>
+                      {e.serve ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Scroll>
+        )}
+        <p className="mt-3 text-xs text-[var(--text-muted)]">
+          Latência e throughput ficam vazios porque a fonte não os publica nesta rota —
+          preferimos a lacuna visível a um número inventado.
+        </p>
+      </Card>
+
+      <Card
         title="Catálogo"
         subtitle="Fotografias coletadas, por fonte. Preço anunciado — o custo real vem da telemetria das suas execuções."
       >

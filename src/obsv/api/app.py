@@ -671,6 +671,15 @@ def model_aliases(release_id: int) -> list[dict[str, Any]]:
         return alias_de_release(session, release_id)
 
 
+@api.get("/api/models/{release_id}/providers")
+def model_providers(release_id: int) -> list[dict[str, Any]]:
+    """Quem serve este modelo: provider, regiao, quantizacao, preco e uptime."""
+    from obsv.identity.queries import endpoints_do_release
+
+    with session_scope(get_engine()) as session:
+        return endpoints_do_release(session, release_id)
+
+
 @api.get("/api/identity/review")
 def identity_queue(limit: int = 25, status: str = "pendente") -> dict[str, Any]:
     """Fila de identidade ambigua, com as alternativas e a evidencia."""

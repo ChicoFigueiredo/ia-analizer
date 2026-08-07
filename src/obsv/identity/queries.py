@@ -17,10 +17,13 @@ from obsv.db.models import (
     BenchmarkObservation,
     BenchmarkVersion,
     CatalogModelSnapshot,
+    EndpointCapabilitySnapshot,
+    EndpointPerformanceSnapshot,
     ExecutionConfiguration,
     IdentityCandidate,
     ModelAlias,
     ModelRelease,
+    ProviderEndpoint,
     Run,
 )
 
@@ -138,6 +141,84 @@ def alias_de_release(session: Session, release_id: int) -> list[dict]:
     ]
 
 
+def endpoints_do_release(session: Session, release_id: int) -> list[dict]:
+    """Quem serve este modelo, com a ultima capacidade e a ultima performance.
+
+    Quantizacao, regiao e tier aparecem AQUI, nunca na identidade do modelo:
+    `deepseek-chat` em fp4 e em fp8 e o mesmo modelo servido de dois jeitos.
+    """
+    endpoints = list(
+        session.scalars(
+            select(ProviderEndpoint)
+            .where(ProviderEndpoint.model_release_id == release_id)
+            .order_by(ProviderEndpoint.model_slug, ProviderEndpoint.source_endpoint_id)
+        )
+    )
+    if not endpoints:
+        return []
+
+    ids = [e.id for e in endpoints]
+    capacidade: dict[int, EndpointCapabilitySnapshot] = {}
+    for linha in session.scalars(
+        select(EndpointCapabilitySnapshot)
+        .where(EndpointCapabilitySnapshot.provider_endpoint_id.in_(ids))
+        .order_by(EndpointCapabilitySnapshot.observed_at)
+    ):
+        capacidade[linha.provider_endpoint_id] = linha
+
+    desempenho: dict[int, EndpointPerformanceSnapshot] = {}
+    for linha in session.scalars(
+        select(EndpointPerformanceSnapshot)
+        .where(EndpointPerformanceSnapshot.provider_endpoint_id.in_(ids))
+        .order_by(EndpointPerformanceSnapshot.observed_at)
+    ):
+        desempenho[linha.provider_endpoint_id] = linha
+
+    saida = []
+    for endpoint in endpoints:
+        cap = capacidade.get(endpoint.id)
+        perf = desempenho.get(endpoint.id)
+        preco = (cap.pricing_json if cap else {}) or {}
+        saida.append(
+            {
+                "id": endpoint.id,
+                "provider": endpoint.provider.name,
+                "provider_slug": endpoint.provider.slug,
+                "endpoint_id": endpoint.source_endpoint_id,
+                "modelo_no_gateway": endpoint.model_slug,
+                "serve": endpoint.served_model_ref,
+                "regiao": endpoint.region,
+                "quantizacao": endpoint.quantization,
+                "service_tier": endpoint.service_tier,
+                "contexto": cap.context_length if cap else None,
+                "max_saida": cap.max_completion_tokens if cap else None,
+                "status": cap.status if cap else None,
+                "cache_implicito": cap.supports_implicit_caching if cap else None,
+                "parametros": (cap.supported_parameters_json if cap else []) or [],
+                # Preco como a fonte publica: strings em USD por token. A
+                # normalizacao por unidade e um subsistema proprio.
+                "preco": preco,
+                "entrada_usd": _float(preco.get("prompt")),
+                "saida_usd": _float(preco.get("completion")),
+                "cache_leitura_usd": _float(preco.get("input_cache_read")),
+                "cache_escrita_usd": _float(preco.get("input_cache_write")),
+                "uptime_30m": perf.uptime_30m if perf else None,
+                "uptime_1d": perf.uptime_1d if perf else None,
+                "latencia_ms": perf.latency_ms if perf else None,
+                "throughput_tps": perf.throughput_tps if perf else None,
+                "observado_em": cap.observed_at if cap else endpoint.last_seen_at,
+            }
+        )
+    return saida
+
+
+def _float(valor) -> float | None:
+    try:
+        return None if valor is None else float(valor)
+    except (TypeError, ValueError):
+        return None
+
+
 def perfil_do_modelo(session: Session, release_id: int) -> dict | None:
     release = session.get(ModelRelease, release_id)
     if release is None:
@@ -214,6 +295,7 @@ def perfil_do_modelo(session: Session, release_id: int) -> dict | None:
         "criado_por": release.created_by,
         "criado_em": release.created_at,
         "aliases": alias_de_release(session, release_id),
+        "endpoints": endpoints_do_release(session, release_id),
         "catalogo": [
             {
                 "fonte": s.source,

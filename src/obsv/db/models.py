@@ -126,9 +126,11 @@ class ExecutionConfiguration(Base):
     config_json: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
 
-    # Nulo enquanto a identidade nao foi resolvida. As telas continuam
-    # funcionando por `model_slug`; isto e enriquecimento, nao substituicao.
+    # Nulos enquanto identidade e endpoint nao foram resolvidos. As telas
+    # continuam funcionando por `model_slug`; isto e enriquecimento, nao
+    # substituicao.
     model_release_id: Mapped[int | None] = mapped_column(ForeignKey("model_release.id"))
+    provider_endpoint_id: Mapped[int | None] = mapped_column(ForeignKey("provider_endpoint.id"))
 
 
 # ---------------------------------------------------------------- execucao
@@ -216,6 +218,8 @@ class Attempt(Base):
     artifact_path: Mapped[str | None] = mapped_column(Text)
     error_type: Mapped[str | None] = mapped_column(String(80))
     error_message: Mapped[str | None] = mapped_column(Text)
+
+    provider_endpoint_id: Mapped[int | None] = mapped_column(ForeignKey("provider_endpoint.id"))
 
     case_version: Mapped[CaseVersion] = relationship()
     execution_configuration: Mapped[ExecutionConfiguration] = relationship()
@@ -515,6 +519,7 @@ class BenchmarkObservation(Base):
     execution_configuration_id: Mapped[int | None] = mapped_column(
         ForeignKey("execution_configuration.id")
     )
+    provider_endpoint_id: Mapped[int | None] = mapped_column(ForeignKey("provider_endpoint.id"))
 
     benchmark_version: Mapped[BenchmarkVersion] = relationship()
     artifact: Mapped[SourceArtifact] = relationship()
@@ -760,6 +765,132 @@ class IdentityReview(Base):
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
 
     __table_args__ = (Index("ix_review_alias", "alias_id"),)
+
+
+class Provider(Base):
+    """Quem SERVE o modelo. Nao e o fabricante e nao entra na familia.
+
+    O mesmo `claude-opus-5` sai da Anthropic, da Amazon Bedrock, do Google
+    Vertex e do Azure - com precos, regioes e disponibilidade diferentes. Sem
+    esta tabela, "qual endpoint serve melhor" nao tem como ser perguntado.
+    """
+
+    __tablename__ = "provider"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(240), nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
+class ProviderEndpoint(Base):
+    """Uma implementacao servida: provider + tag + regiao + quantizacao + tier."""
+
+    __tablename__ = "provider_endpoint"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("provider.id"), nullable=False)
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("external_source.id"))
+    model_release_id: Mapped[int | None] = mapped_column(ForeignKey("model_release.id"))
+
+    # Identificador do endpoint NA FONTE, sem traducao (no OpenRouter, o `tag`).
+    source_endpoint_id: Mapped[str] = mapped_column(String(240), nullable=False)
+    model_slug: Mapped[str] = mapped_column(String(240), nullable=False)
+    # O modelo que o provider realmente serve - as vezes datado, e essa e uma
+    # evidencia util para resolver identidade.
+    served_model_ref: Mapped[str | None] = mapped_column(String(300))
+    region: Mapped[str | None] = mapped_column(String(80))
+    quantization: Mapped[str | None] = mapped_column(String(40))
+    service_tier: Mapped[str | None] = mapped_column(String(40))
+
+    first_seen_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    last_seen_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    provider: Mapped[Provider] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint(
+            "provider_id", "model_slug", "source_endpoint_id", name="uq_provider_endpoint"
+        ),
+        Index("ix_endpoint_model", "model_slug"),
+        Index("ix_endpoint_release", "model_release_id"),
+    )
+
+
+class EndpointAlias(Base):
+    """Como cada fonte nomeia este endpoint. Mesma regra dos aliases de modelo."""
+
+    __tablename__ = "endpoint_alias"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_endpoint_id: Mapped[int] = mapped_column(
+        ForeignKey("provider_endpoint.id", ondelete="CASCADE"), nullable=False
+    )
+    source_id: Mapped[int] = mapped_column(ForeignKey("external_source.id"), nullable=False)
+    alias_text: Mapped[str] = mapped_column(String(300), nullable=False)
+    normalized_alias: Mapped[str] = mapped_column(String(300), nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    __table_args__ = (UniqueConstraint("source_id", "alias_text", name="uq_endpoint_alias"),)
+
+
+class EndpointCapabilitySnapshot(Base):
+    """O que o endpoint aceitava, com preco, na data da coleta."""
+
+    __tablename__ = "endpoint_capability_snapshot"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_endpoint_id: Mapped[int] = mapped_column(
+        ForeignKey("provider_endpoint.id", ondelete="CASCADE"), nullable=False
+    )
+    source_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("source_artifact.id"))
+    observed_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    context_length: Mapped[int | None] = mapped_column(Integer)
+    max_prompt_tokens: Mapped[int | None] = mapped_column(Integer)
+    max_completion_tokens: Mapped[int | None] = mapped_column(Integer)
+    quantization: Mapped[str | None] = mapped_column(String(40))
+    supports_implicit_caching: Mapped[bool | None] = mapped_column(Boolean)
+    status: Mapped[int | None] = mapped_column(Integer)
+    supported_parameters_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    # Preco COMO A FONTE PUBLICA, sem conversao. A normalizacao por unidade e um
+    # subsistema proprio (`price_component`); ate la, o bruto fica guardado.
+    pricing_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+    __table_args__ = (
+        UniqueConstraint("provider_endpoint_id", "observed_at", name="uq_capability_obs"),
+        Index("ix_capability_endpoint", "provider_endpoint_id", "observed_at"),
+    )
+
+
+class EndpointPerformanceSnapshot(Base):
+    """Latencia, throughput e uptime medidos pela fonte.
+
+    Campos ficam nulos quando a fonte nao publica o percentil - inventar media
+    onde o dado nao existe seria pior do que a lacuna.
+    """
+
+    __tablename__ = "endpoint_performance_snapshot"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_endpoint_id: Mapped[int] = mapped_column(
+        ForeignKey("provider_endpoint.id", ondelete="CASCADE"), nullable=False
+    )
+    source_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("source_artifact.id"))
+    observed_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    window_label: Mapped[str | None] = mapped_column(String(40))
+
+    latency_ms: Mapped[float | None] = mapped_column(Float)
+    throughput_tps: Mapped[float | None] = mapped_column(Float)
+    uptime_5m: Mapped[float | None] = mapped_column(Float)
+    uptime_30m: Mapped[float | None] = mapped_column(Float)
+    uptime_1d: Mapped[float | None] = mapped_column(Float)
+    extra_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+    __table_args__ = (
+        UniqueConstraint("provider_endpoint_id", "observed_at", name="uq_performance_obs"),
+        Index("ix_performance_endpoint", "provider_endpoint_id", "observed_at"),
+    )
 
 
 class CatalogPin(Base):

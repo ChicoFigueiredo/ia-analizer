@@ -87,6 +87,7 @@ pergunta.
 | 1 | alias já aprovado | 1,00 | — (já está resolvido) |
 | 2 | `id_estruturado_da_fonte` (`fabricante/modelo`) | 0,99 | sim |
 | 3 | `familia_release_unico` (nome sem fabricante bate com um único release) | 0,98 | sim |
+| 3b | `endpoint_declara_o_modelo` (o gateway diz qual modelo o endpoint serve) | 0,99 | sim |
 | 4 | `variante_datada` | 0,90 | não |
 | 5 | `similaridade_textual` (≥ 0,85) | ≤ 0,90 | não |
 | 6 | `familia_release_ambiguo` (dois fabricantes, mesma família e versão) | 0,60 | não |
@@ -120,10 +121,25 @@ benchmarks externos: 10 linhas do DeepSWE, cinco esforços de raciocínio
 Cinco esforços continuam sendo **cinco pontos** e **um modelo só** — que é a distinção que o
 resto do observatório depende para responder "esforço alto compensa o custo?".
 
-## 6. O que ainda não é feito
+## 6. A evidência que veio dos endpoints
 
-- `provider_endpoint`: as dicas de quantização e tier já são extraídas e guardadas em
-  `hints_json`, mas ainda não viram linha de endpoint (fatia 2 da Fase A).
+`GET /models/{slug}/endpoints` do OpenRouter devolve, para cada provider, o modelo que ele
+realmente serve:
+
+```
+Amazon Bedrock | anthropic/claude-opus-5-20260723
+```
+
+Isso é a **fonte declarando** que o nome datado e o nome liso são o mesmo modelo — exatamente
+a pergunta que `variante_datada` deixava na fila. O coletor de endpoints usa isso para aprovar
+o alias com `match_method = "endpoint_declara_o_modelo"` e `evidence_artifact_id` apontando
+para o JSON bruto no disco.
+
+Duas guardas: só preenche alias órfão (nunca sobrescreve vínculo existente), e nunca toca em
+alias que uma pessoa já decidiu.
+
+## 7. O que ainda não é feito
+
 - `model_relation` e `model_variant`: tabelas criadas, preenchidas quando o coletor do Hugging
   Face existir.
 - Agente de identidade: o pipeline tem o degrau, mas nenhuma chamada de LLM é feita ainda. Ele

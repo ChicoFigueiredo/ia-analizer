@@ -1070,6 +1070,9 @@ def identity_review(
 def collect_cmd(
     source: Annotated[str, typer.Argument(help="openrouter | deepswe | imagerouter | all")],
     only: Annotated[list[str] | None, typer.Option("--only", help="slug especifico")] = None,
+    limit: Annotated[
+        int, typer.Option("--limit", help="modelos por lote nos coletores por modelo")
+    ] = 25,
 ) -> None:
     """Coleta dados de uma fonte publica (ou de todas)."""
     settings = get_settings()
@@ -1083,8 +1086,10 @@ def collect_cmd(
                 f"Disponiveis: {', '.join(sorted(COLLECTORS))} (ou 'all')"
             )
         kwargs = {"settings": settings}
-        if only and slug == "openrouter":
+        if only and slug in {"openrouter", "openrouter-endpoints"}:
             kwargs["only_slugs"] = only
+        if slug == "openrouter-endpoints":
+            kwargs["limit"] = limit
         with session_scope(engine) as session:
             try:
                 report = asyncio.run(collect(slug, session, **kwargs))

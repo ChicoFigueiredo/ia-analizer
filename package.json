@@ -18,6 +18,7 @@
     "db:current": "bash scripts/obsv.sh db current",
     "collect": "bash scripts/obsv.sh collect",
     "collect:all": "bash scripts/obsv.sh collect all",
+    "collect:endpoints": "bash scripts/obsv.sh collect openrouter-endpoints",
     "sources": "bash scripts/obsv.sh sources",
     "benchmarks": "bash scripts/obsv.sh benchmarks",
     "catalog:sync": "bash scripts/obsv.sh collect openrouter",

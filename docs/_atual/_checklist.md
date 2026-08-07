@@ -1,7 +1,7 @@
 # Checklist do observatório — estado vivo
 
 **Última atualização:** 6 de agosto de 2026 · branch `feat/observatorio-v2`
-**Baseline:** `bun run check` verde — ruff · 128 testes · ESLint + `tsc`
+**Baseline:** `bun run check` verde — ruff · 137 testes · ESLint + `tsc`
 
 Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado · `[🔒]` bloqueado
 (credencial/licença/termos) · `[-]` decidido não fazer, com motivo.
@@ -15,14 +15,14 @@ Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado ·
 
 | Fase | Itens | Prontos | Andamento |
 |---|---:|---:|---|
-| A — fundação | 46 | 34 | `[~]` fatia 1 (identidade) entregue; próxima: providers/endpoints |
+| A — fundação | 46 | 45 | `[~]` fatia 1 (identidade) entregue; próxima: providers/endpoints |
 | B — catálogo LLM | 38 | 0 | `[ ]` |
 | C — leaderboards | 24 | 0 | `[ ]` |
 | D — multimídia | 31 | 0 | `[ ]` |
 | E — EduLingo | 27 | 0 | `[ ]` |
 | F — agente | 21 | 0 | `[ ]` |
 | G — operação | 17 | 0 | `[ ]` |
-| **total** | **204** | **34** | |
+| **total** | **204** | **45** | |
 
 Invariantes que nunca podem regredir (verificados por teste, ver §H):
 `spec_sha256` · `config_hash` · retomada de execução · orçamento · cegueira do juiz ·
@@ -115,16 +115,21 @@ catálogo · procedência de todo número externo.
 determinística · 38 na fila · 993 linhas de catálogo, 90 observações e 3 configurações
 vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 
-### A2. Providers e endpoints  `[ ]`
+### A2. Providers e endpoints  `[x]` — migration `d12ca99220ce`
 
-- [ ] migration `m05_providers`: `provider`, `provider_endpoint`, `endpoint_alias`, `endpoint_capability_snapshot`, `endpoint_performance_snapshot`
-- [ ] colunas nuláveis em `attempt`, `execution_configuration`, `benchmark_observation`
-- [ ] coletor `/models/{slug}/endpoints` do OpenRouter, incremental
-- [ ] capacidades: quantização, contexto, max prompt/completion, params, caching, tier, região, status
-- [ ] performance: latência p50/p75/p90/p99, throughput, uptime 5m/30m/1d
-- [ ] endpoint pinning entra no `config_hash`
-- [ ] UI: endpoints no perfil do modelo
-- [ ] testes: endpoint pertence ao provider; quantização não sobe para a família; percentil não vira média
+- [x] migration: `provider`, `provider_endpoint`, `endpoint_alias`, `endpoint_capability_snapshot`, `endpoint_performance_snapshot`
+- [x] colunas nuláveis `provider_endpoint_id` em `attempt`, `execution_configuration`, `benchmark_observation`
+- [x] coletor `/models/{slug}/endpoints` do OpenRouter, em lote com limite e aviso do que ficou de fora
+- [x] capacidades: quantização, contexto, max prompt/completion, parâmetros, caching, status, preço bruto por componente
+- [x] performance: uptime 5m/30m/1d; latência e throughput ficam **nulos** porque a fonte não os publica nesta rota
+- [x] região extraída do `tag` só quando parece região (`amazon-bedrock/claude-on-aws` não vira região)
+- [x] **evidência de identidade**: o gateway declara qual modelo o endpoint serve (`anthropic/claude-opus-5-20260723`), e isso resolve o nome datado com artefato de origem
+- [x] UI: card "quem serve este modelo" no perfil, com preço e uptime por provider
+- [x] API `GET /api/models/{id}/providers`
+- [x] testes (9): provider ≠ fabricante, quantização no endpoint, região só quando é região, evidência do gateway, evidência não sobrescreve decisão humana, percentil ausente não vira zero, segunda coleta não duplica, falha de um modelo não derruba o lote, corte de lote avisa
+- [ ] `endpoint_alias` populado (tabela criada; espera uma segunda fonte que nomeie endpoints)
+- [ ] endpoint pinning entra no `config_hash` (fica para quando o executor escolher endpoint)
+- [ ] `attempt.provider_endpoint_id` preenchido pelo executor a partir do provider que serviu
 
 ### A3. Snapshot engine — botão ATUALIZAR FOTOGRAFIA  `[ ]`
 
@@ -266,4 +271,6 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 | 2026-08-06 | `docs/gap-analysis-v2.md` — 43 requisitos auditados; baseline 102 testes verde |
 | 2026-08-06 | Checklist criado; início da Fase A fatia 1 (identidade canônica) |
 | 2026-08-06 | **A1 entregue** — migration `84126b794e87`, `obsv.identity`, 5 rotas, 3 telas, 26 testes. `bun run check` verde com 128 testes |
+| 2026-08-06 | **A2 entregue** — migration `d12ca99220ce`, coletor de endpoints, 9 testes com payload real do OpenRouter. 137 testes verdes |
+| 2026-08-06 | Ganho inesperado: o endpoint declara o modelo datado que serve, então a fonte resolve com evidência o que a heurística só sabia perguntar |
 | 2026-08-06 | Defeito encontrado ao rodar sobre dados reais: `4.5` e `4-5` viravam releases diferentes. Corrigido no normalizador; o caso datado (`4-5-20251101`) agora vai para a fila em vez de duplicar |

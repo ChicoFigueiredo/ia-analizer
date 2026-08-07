@@ -22,6 +22,7 @@ from obsv.collect.imagerouter import SPEC as IMAGEROUTER_SPEC
 from obsv.collect.imagerouter import collect_imagerouter
 from obsv.collect.openrouter import SPEC as OPENROUTER_SPEC
 from obsv.collect.openrouter import collect_openrouter
+from obsv.collect.openrouter_endpoints import collect_openrouter_endpoints
 
 Collector = Callable[..., Awaitable[CollectReport]]
 
@@ -29,6 +30,11 @@ COLLECTORS: dict[str, tuple[SourceSpec, Collector, str]] = {
     "openrouter": (OPENROUTER_SPEC, collect_openrouter, "catálogo e preços de texto"),
     "deepswe": (DEEPSWE_SPEC, collect_deepswe, "benchmark de código agêntico"),
     "imagerouter": (IMAGEROUTER_SPEC, collect_imagerouter, "catálogo de imagem e vídeo"),
+    "openrouter-endpoints": (
+        OPENROUTER_SPEC,
+        collect_openrouter_endpoints,
+        "quem serve cada modelo: provider, região, quantização, preço e uptime",
+    ),
 }
 
 # Documentadas, mas indisponiveis sem chave. Ficam listadas para que a ausencia

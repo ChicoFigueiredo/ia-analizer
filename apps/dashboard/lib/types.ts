@@ -376,6 +376,7 @@ export type PerfilModelo = {
   criado_por: string;
   criado_em: string;
   aliases: AliasRow[];
+  endpoints: EndpointRow[];
   catalogo: {
     fonte: string;
     slug: string;
@@ -409,6 +410,34 @@ export type PerfilModelo = {
     config_hash: string;
     modelo_pedido: string;
   }[];
+};
+
+export type EndpointRow = {
+  id: number;
+  provider: string;
+  provider_slug: string;
+  endpoint_id: string;
+  modelo_no_gateway: string;
+  /** O modelo que o provider declara servir — às vezes datado. É evidência de identidade. */
+  serve: string | null;
+  regiao: string | null;
+  quantizacao: string | null;
+  service_tier: string | null;
+  contexto: number | null;
+  max_saida: number | null;
+  status: number | null;
+  cache_implicito: boolean | null;
+  parametros: string[];
+  preco: Record<string, unknown>;
+  entrada_usd: number | null;
+  saida_usd: number | null;
+  cache_leitura_usd: number | null;
+  cache_escrita_usd: number | null;
+  uptime_30m: number | null;
+  uptime_1d: number | null;
+  latencia_ms: number | null;
+  throughput_tps: number | null;
+  observado_em: string;
 };
 
 export type CandidatoIdentidade = {
