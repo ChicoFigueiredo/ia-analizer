@@ -1,5 +1,6 @@
 import type {
   AttemptDetail,
+  ComparacaoResponse,
   CenarioResponse,
   PerfilDeCenario,
   PrecosResponse,
@@ -111,6 +112,10 @@ export const api = {
     get<MatrixResponse>(
       `/api/runs/${runId}/matrix${metric ? `?metric=${encodeURIComponent(metric)}` : ""}`,
     ),
+  compareModels: (releases: number[], soComuns = false) =>
+    get<ComparacaoResponse>(
+      `/api/compare/models?releases=${releases.join(",")}&so_comuns=${soComuns}`,
+    ),
   compare: (slugs: string[]) =>
     get<CompareResponse>(`/api/compare?slugs=${encodeURIComponent(slugs.join(","))}`),
   priceChanges: () => get<PriceChangeRow[]>("/api/catalog/prices"),
@@ -169,6 +174,8 @@ export const keys = {
     ["catalog", source, search, incluidos] as const,
   matrix: (runId: number, metric: string) => ["matrix", runId, metric] as const,
   compare: (slugs: string[]) => ["compare", slugs.join(",")] as const,
+  compareModels: (releases: number[], soComuns: boolean) =>
+    ["compare-models", releases.join(","), soComuns] as const,
   priceChanges: ["price-changes"] as const,
   benchmarks: ["benchmarks"] as const,
   benchmark: (slug: string, metric: string) => ["benchmark", slug, metric] as const,

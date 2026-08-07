@@ -641,3 +641,34 @@ export type CenarioResponse = {
   perfil: string | null;
   modelos: CustoDeCenario[];
 };
+
+// ------------------------------------------------------- comparador 2–20
+
+export type ModeloComparado = {
+  release_id: number;
+  chave: string;
+  nome: string;
+  creator: string;
+  contexto: number | null;
+  open_weight: boolean | null;
+  licenca: string | null;
+  parametros: number | null;
+  aliases: number;
+  fontes: string[];
+  componentes: Record<string, ComponenteDePreco>;
+  providers: string[];
+  endpoints: number;
+  quantizacoes: string[];
+  externos: PerfilModelo["externos"];
+  proprios: PerfilModelo["proprios"];
+  repositorios: string[];
+  cenarios: Record<string, { total_usd: number; cobertura: number; completo: boolean }>;
+};
+
+export type ComparacaoResponse = {
+  modelos: ModeloComparado[];
+  /** Componentes publicados para TODOS — o modo "só campos comuns". */
+  componentes_comuns: string[];
+  componentes_todos: string[];
+  avisos: string[];
+};

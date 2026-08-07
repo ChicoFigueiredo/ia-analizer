@@ -1118,6 +1118,101 @@ def run_matrix(run_id: int, metric: str | None = None) -> dict[str, Any]:
         }
 
 
+MAX_COMPARACAO = 20
+
+
+@api.get("/api/compare/models")
+def compare_models(releases: str = "", so_comuns: bool = False) -> dict[str, Any]:
+    """Compara 2 a 20 modelos pela identidade canonica.
+
+    Ausencia nunca vira zero: um campo que uma fonte nao publica aparece como
+    ausente, e o modo "so campos comuns" existe justamente para nao comparar
+    uma coluna que so metade dos modelos tem.
+    """
+    from obsv.identity.queries import endpoints_do_release, perfil_do_modelo
+    from obsv.pricing import PERFIS, custo_de_cenario, leituras_do_release, precos_do_release
+
+    ids = []
+    for pedaco in releases.split(","):
+        pedaco = pedaco.strip()
+        if pedaco.isdigit():
+            ids.append(int(pedaco))
+    ids = ids[:MAX_COMPARACAO]
+    if not ids:
+        return {"modelos": [], "campos": [], "avisos": []}
+
+    avisos: list[str] = []
+    if len(releases.split(",")) > MAX_COMPARACAO:
+        avisos.append(f"limite de {MAX_COMPARACAO} modelos; o excedente foi ignorado")
+
+    with session_scope(get_engine()) as session:
+        modelos = []
+        for release_id in ids:
+            perfil = perfil_do_modelo(session, release_id)
+            if perfil is None:
+                continue
+            endpoints = endpoints_do_release(session, release_id)
+            precos = precos_do_release(session, release_id)
+            componentes: dict[str, dict[str, Any]] = {}
+            for leitura in precos:
+                if leitura["escopo"] != "modelo":
+                    continue
+                for componente in leitura["componentes"]:
+                    componentes.setdefault(componente["tipo"], componente)
+
+            leituras = [linha for linha in leituras_do_release(session, release_id)]
+            do_modelo = [linha for linha in leituras if linha.scope == "modelo"]
+            cenarios = {}
+            for slug, cenario in PERFIS.items():
+                if not do_modelo:
+                    continue
+                custo = custo_de_cenario(do_modelo[-1], cenario)
+                cenarios[slug] = {
+                    "total_usd": custo.total_usd,
+                    "cobertura": custo.cobertura,
+                    "completo": custo.completo,
+                }
+
+            modelos.append(
+                {
+                    "release_id": release_id,
+                    "chave": perfil["canonical_key"],
+                    "nome": perfil["display_name"],
+                    "creator": perfil["creator_nome"],
+                    "contexto": perfil["context_length"],
+                    "open_weight": perfil["open_weight"],
+                    "licenca": perfil["license"],
+                    "parametros": perfil["parameter_count"],
+                    "aliases": len(perfil["aliases"]),
+                    "fontes": sorted({a["fonte"] for a in perfil["aliases"]}),
+                    "componentes": componentes,
+                    "providers": sorted({e["provider"] for e in endpoints if e["provider"]}),
+                    "endpoints": len(endpoints),
+                    "quantizacoes": sorted(
+                        {e["quantizacao"] for e in endpoints if e["quantizacao"]}
+                    ),
+                    "externos": perfil["externos"][:12],
+                    "proprios": perfil["proprios"],
+                    "repositorios": [r["repo_id"] for r in perfil["repositorios"]],
+                    "cenarios": cenarios,
+                }
+            )
+
+        # Campos presentes em TODOS - o modo "so campos comuns" da secao 22.
+        tipos = [set(m["componentes"]) for m in modelos]
+        comuns = sorted(set.intersection(*tipos)) if tipos and all(tipos) else []
+        todos = sorted({tipo for grupo in tipos for tipo in grupo})
+        if so_comuns and not comuns:
+            avisos.append("nenhum componente de preco e publicado para todos os modelos escolhidos")
+
+        return {
+            "modelos": modelos,
+            "componentes_comuns": comuns,
+            "componentes_todos": todos,
+            "avisos": avisos,
+        }
+
+
 @api.get("/api/compare")
 def compare(slugs: str = "") -> dict[str, Any]:
     """Compara modelos do catalogo lado a lado.

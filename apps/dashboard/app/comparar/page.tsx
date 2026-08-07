@@ -1,64 +1,109 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { useFilters } from "@/app/providers";
 import { BarList, type Bar } from "@/components/BarList";
-import { Card, Empty, Mono, Scroll, Tag } from "@/components/ui";
+import { Card, Empty, Mono, Scroll, Tag, Warning } from "@/components/ui";
 import { api, keys } from "@/lib/api";
 import { useParam, writeParam } from "@/lib/url-state";
 
 const TH = "px-3 py-2 text-left text-xs font-semibold text-[var(--text-muted)] whitespace-nowrap";
 const TD = "px-3 py-2 border-t border-[var(--border)] align-top";
-
 const INT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
-const MAX = 6;
+const USD = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 2,
+});
+const MAX = 20;
 
-const perMillion = (v: number | null) => (v === null ? "—" : `$${(v * 1e6).toFixed(2)}`);
+const TIPO: Record<string, string> = {
+  token_entrada: "entrada",
+  token_saida: "saída",
+  token_raciocinio: "raciocínio",
+  cache_leitura: "leitura de cache",
+  cache_escrita: "escrita de cache",
+  requisicao: "por requisição",
+  busca_web: "busca web",
+  imagem: "por imagem",
+  video: "por segundo de vídeo",
+};
+
+function valorLegivel(componente: { valor: number; unidade: string } | undefined): string {
+  if (!componente) return "—";
+  if (componente.unidade === "usd_por_token") {
+    return `$${(componente.valor * 1e6).toFixed(2)} /M`;
+  }
+  return `$${componente.valor}`;
+}
 
 export default function ComparePage() {
   const { apiOffline } = useFilters();
-  const selecionadosParam = useParam("modelos");
+  const escolhidosParam = useParam("modelos");
   const [busca, setBusca] = useState("");
+  const [soComuns, setSoComuns] = useState(false);
+  const [cenario, setCenario] = useState("edulingo-conversa");
 
-  const selecionados = useMemo(
-    () => selecionadosParam.split(",").map((s) => s.trim()).filter(Boolean),
-    [selecionadosParam],
+  const escolhidos = useMemo(
+    () =>
+      escolhidosParam
+        .split(",")
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isFinite(n) && n > 0),
+    [escolhidosParam],
   );
-  const setSelecionados = (slugs: string[]) => writeParam("modelos", slugs.join(","));
+  const setEscolhidos = (ids: number[]) => writeParam("modelos", ids.join(","));
 
   const catalogo = useQuery({
-    queryKey: keys.catalog("", busca, true),
-    queryFn: () => api.catalog({ search: busca || undefined, incluidos: true }),
+    queryKey: keys.models(busca),
+    queryFn: () => api.models(busca || undefined),
+    enabled: busca.length > 0,
   });
-
   const comparacao = useQuery({
-    queryKey: keys.compare(selecionados),
-    queryFn: () => api.compare(selecionados),
-    enabled: selecionados.length > 0,
+    queryKey: keys.compareModels(escolhidos, soComuns),
+    queryFn: () => api.compareModels(escolhidos, soComuns),
+    enabled: escolhidos.length > 0,
+  });
+  const perfis = useQuery({
+    queryKey: keys.scenarioProfiles,
+    queryFn: () => api.scenarioProfiles(),
   });
 
   if (apiOffline) return null;
 
-  const modelos = comparacao.data?.models ?? [];
+  const modelos = comparacao.data?.modelos ?? [];
+  const comuns = comparacao.data?.componentes_comuns ?? [];
+  const todos = comparacao.data?.componentes_todos ?? [];
+  const linhasDePreco = soComuns ? comuns : todos;
+
   const sugestoes = (catalogo.data?.models ?? [])
-    .filter((m) => !selecionados.includes(m.slug))
+    .filter((m) => !escolhidos.includes(m.id))
     .slice(0, 12);
 
-  const barras = (
-    campo: "price_prompt_usd" | "price_completion_usd" | "context_length",
-    formato: (v: number | null) => string,
-  ): Bar[] =>
-    modelos
-      .map((m) => ({
-        key: m.slug,
-        label: m.slug,
-        value: (m[campo] ?? 0) as number,
-        display: formato(m[campo] as number | null),
+  const barrasDeCenario: Bar[] = modelos
+    .map((m) => {
+      const custo = m.cenarios?.[cenario];
+      return {
+        key: m.chave,
+        label: m.nome,
+        value: custo?.total_usd ?? 0,
+        // "parcial" no rótulo, não na cor: a cor de destaque significa "melhor"
+        // no resto do painel, e aqui a barra destacada seria a mais cara.
+        display: custo
+          ? `${USD.format(custo.total_usd)}${custo.completo ? "" : " · parcial"}`
+          : "sem preço",
         highlight: true,
-      }))
-      .sort((a, b) => b.value - a.value);
+      };
+    })
+    .filter((b) => b.value > 0)
+    .sort((a, b) => a.value - b.value);
+
+  const incompletos = modelos.filter(
+    (m) => m.cenarios?.[cenario] && !m.cenarios[cenario].completo,
+  );
 
   return (
     <div className="grid gap-6">
@@ -66,25 +111,26 @@ export default function ComparePage() {
         title="Comparar modelos"
         subtitle={
           <>
-            Escolha até {MAX} modelos do catálogo. Só aparecem aqui os que a política deixa
-            entrar — o que estiver oculto não é comparável por engano.
+            Até {MAX} modelos, pela <strong>identidade canônica</strong> — a busca cobre o nome
+            usado por qualquer fonte. Ausência nunca vira zero: campo que uma fonte não publica
+            aparece como ausente.
           </>
         }
       >
         <div className="flex flex-wrap items-center gap-2">
-          {selecionados.map((slug) => (
+          {modelos.map((m) => (
             <button
-              key={slug}
+              key={m.release_id}
               type="button"
               className="field flex cursor-pointer items-center gap-2 text-xs"
-              onClick={() => setSelecionados(selecionados.filter((s) => s !== slug))}
-              aria-label={`remover ${slug}`}
+              onClick={() => setEscolhidos(escolhidos.filter((id) => id !== m.release_id))}
+              aria-label={`remover ${m.nome}`}
             >
-              <span className="font-[family-name:var(--font-mono)]">{slug}</span>
+              <span>{m.nome}</span>
               <span aria-hidden>×</span>
             </button>
           ))}
-          {selecionados.length === 0 ? (
+          {escolhidos.length === 0 ? (
             <span className="text-sm text-[var(--text-muted)]">nenhum modelo escolhido</span>
           ) : null}
         </div>
@@ -92,31 +138,30 @@ export default function ComparePage() {
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <input
             className="field min-w-64 flex-1"
-            placeholder="buscar modelo para adicionar…"
+            placeholder="buscar por nome de qualquer fonte…"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            disabled={selecionados.length >= MAX}
+            disabled={escolhidos.length >= MAX}
           />
-          {selecionados.length >= MAX ? (
-            <span className="text-xs text-[var(--text-muted)]">
-              limite de {MAX} — remova um para adicionar outro
-            </span>
-          ) : null}
+          <span className="text-xs text-[var(--text-muted)]">
+            {escolhidos.length}/{MAX}
+          </span>
         </div>
 
-        {busca && selecionados.length < MAX ? (
+        {busca && escolhidos.length < MAX ? (
           <div className="mt-3 flex flex-wrap gap-2">
             {sugestoes.map((m) => (
               <button
-                key={`${m.source}:${m.slug}`}
+                key={m.id}
                 type="button"
                 className="field cursor-pointer text-xs"
                 onClick={() => {
-                  setSelecionados([...selecionados, m.slug]);
+                  setEscolhidos([...escolhidos, m.id]);
                   setBusca("");
                 }}
               >
-                + <span className="font-[family-name:var(--font-mono)]">{m.slug}</span>
+                + {m.display_name}{" "}
+                <span className="text-[var(--text-muted)]">{m.canonical_key}</span>
               </button>
             ))}
             {sugestoes.length === 0 ? (
@@ -124,196 +169,210 @@ export default function ComparePage() {
             ) : null}
           </div>
         ) : null}
+
+        {(comparacao.data?.avisos ?? []).map((aviso) => (
+          <div key={aviso} className="mt-3">
+            <Warning>{aviso}</Warning>
+          </div>
+        ))}
       </Card>
 
       {modelos.length === 0 ? (
         <Card>
           <Empty>
-            Escolha ao menos um modelo. Os dados vêm do catálogo coletado — rode{" "}
-            <Mono>bun run collect all</Mono> se estiver vazio.
+            Escolha ao menos um modelo. Se a busca não encontra nada, rode{" "}
+            <Mono>bun run identity:backfill</Mono>.
           </Empty>
         </Card>
       ) : (
         <>
-          <Card title="Especificações" subtitle="Fotografia mais recente do catálogo.">
+          <Card title="Identidade e capacidade">
             <Scroll>
               <table className="tnum w-full text-sm">
                 <thead>
                   <tr>
                     <th className={TH}>campo</th>
                     {modelos.map((m) => (
-                      <th key={m.slug} className={`${TH} text-right`}>
-                        {m.slug}
+                      <th key={m.release_id} className={`${TH} text-right`}>
+                        <Link href={`/modelo/${m.release_id}`} className="underline">
+                          {m.nome}
+                        </Link>
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td className={TD}>fonte</td>
-                    {modelos.map((m) => (
-                      <td key={m.slug} className={`${TD} text-right`}>
-                        {m.source}
-                      </td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className={TD}>contexto</td>
-                    {modelos.map((m) => (
-                      <td key={m.slug} className={`${TD} text-right`}>
-                        {m.context_length ? INT.format(m.context_length) : "—"}
-                      </td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className={TD}>entrada $/M</td>
-                    {modelos.map((m) => (
-                      <td key={m.slug} className={`${TD} text-right`}>
-                        {perMillion(m.price_prompt_usd)}
-                      </td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className={TD}>saída $/M</td>
-                    {modelos.map((m) => (
-                      <td key={m.slug} className={`${TD} text-right`}>
-                        {perMillion(m.price_completion_usd)}
-                      </td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className={TD}>entrada aceita</td>
-                    {modelos.map((m) => (
-                      <td key={m.slug} className={`${TD} text-right text-xs`}>
-                        {(m.modalities.input ?? []).join(", ") || "—"}
-                      </td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className={TD}>saída</td>
-                    {modelos.map((m) => (
-                      <td key={m.slug} className={`${TD} text-right text-xs`}>
-                        {(m.modalities.output ?? []).join(", ") || "—"}
-                      </td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className={TD}>parâmetros suportados</td>
-                    {modelos.map((m) => (
-                      <td key={m.slug} className={`${TD} text-right`}>
-                        <span className="flex flex-wrap justify-end gap-1">
-                          {m.supported_parameters.length
-                            ? m.supported_parameters.map((p) => <Tag key={p}>{p}</Tag>)
-                            : "—"}
-                        </span>
-                      </td>
-                    ))}
-                  </tr>
+                  {[
+                    ["chave canônica", (m: (typeof modelos)[number]) => m.chave],
+                    ["fabricante", (m: (typeof modelos)[number]) => m.creator],
+                    [
+                      "contexto",
+                      (m: (typeof modelos)[number]) =>
+                        m.contexto ? INT.format(m.contexto) : "—",
+                    ],
+                    [
+                      "pesos abertos",
+                      (m: (typeof modelos)[number]) =>
+                        m.open_weight === null ? "—" : m.open_weight ? "sim" : "não",
+                    ],
+                    ["licença", (m: (typeof modelos)[number]) => m.licenca ?? "—"],
+                    [
+                      "parâmetros",
+                      (m: (typeof modelos)[number]) =>
+                        m.parametros ? `${(m.parametros / 1e9).toFixed(1)} B` : "—",
+                    ],
+                    [
+                      "providers",
+                      (m: (typeof modelos)[number]) =>
+                        m.providers.length ? `${m.endpoints} (${m.providers.length})` : "—",
+                    ],
+                    [
+                      "quantizações",
+                      (m: (typeof modelos)[number]) => m.quantizacoes.join(", ") || "—",
+                    ],
+                    [
+                      "nomes conhecidos",
+                      (m: (typeof modelos)[number]) => `${m.aliases} em ${m.fontes.length} fontes`,
+                    ],
+                  ].map(([rotulo, ler]) => (
+                    <tr key={rotulo as string}>
+                      <td className={TD}>{rotulo as string}</td>
+                      {modelos.map((m) => (
+                        <td key={m.release_id} className={`${TD} text-right text-xs`}>
+                          {(ler as (x: typeof m) => string)(m)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </Scroll>
           </Card>
 
-          <div className="grid gap-6 lg:grid-cols-3">
-            <Card title="Preço de entrada" subtitle="USD por milhão de tokens.">
-              <BarList bars={barras("price_prompt_usd", perMillion)} />
-            </Card>
-            <Card title="Preço de saída" subtitle="USD por milhão de tokens.">
-              <BarList bars={barras("price_completion_usd", perMillion)} />
-            </Card>
-            <Card title="Janela de contexto" subtitle="Tokens.">
-              <BarList
-                bars={barras("context_length", (v) => (v ? INT.format(v) : "—"))}
-              />
-            </Card>
-          </div>
+          <Card
+            title="Preço por componente"
+            subtitle="Cada linha é uma unidade declarada pela fonte. Nada é convertido entre grandezas."
+            controls={
+              <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={soComuns}
+                  onChange={(e) => setSoComuns(e.target.checked)}
+                />
+                só campos comuns a todos
+              </label>
+            }
+          >
+            {linhasDePreco.length === 0 ? (
+              <Empty>
+                {soComuns
+                  ? "Nenhum componente é publicado para todos os modelos escolhidos."
+                  : "Nenhum preço com unidade declarada. Rode o backfill de preços."}
+              </Empty>
+            ) : (
+              <Scroll>
+                <table className="tnum w-full text-sm">
+                  <thead>
+                    <tr>
+                      <th className={TH}>componente</th>
+                      {modelos.map((m) => (
+                        <th key={m.release_id} className={`${TH} text-right`}>
+                          {m.nome}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {linhasDePreco.map((tipo) => (
+                      <tr key={tipo}>
+                        <td className={TD}>{TIPO[tipo] ?? tipo}</td>
+                        {modelos.map((m) => (
+                          <td key={m.release_id} className={`${TD} text-right`}>
+                            {valorLegivel(m.componentes[tipo])}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Scroll>
+            )}
+          </Card>
 
           <Card
-            title="Resultados externos"
-            subtitle="Casamento por nome normalizado — sugestão, não identidade resolvida."
+            title="Custo mensal por cenário"
+            subtitle="Preço anunciado × volume declarado, do mais barato para o mais caro. `parcial` = a fonte não publica todos os componentes deste cenário."
+            controls={
+              <select
+                className="field text-xs"
+                value={cenario}
+                onChange={(e) => setCenario(e.target.value)}
+                aria-label="cenário de uso"
+              >
+                {(perfis.data ?? []).map((p) => (
+                  <option key={p.slug} value={p.slug}>
+                    {p.nome}
+                  </option>
+                ))}
+              </select>
+            }
           >
-            {comparacao.data?.external.length ? (
+            {barrasDeCenario.length === 0 ? (
+              <Empty>Nenhum dos modelos escolhidos tem preço para este cenário.</Empty>
+            ) : (
+              <>
+                <BarList bars={barrasDeCenario} />
+                {incompletos.length > 0 ? (
+                  <div className="mt-3">
+                    <Warning>
+                      {incompletos.map((m) => m.nome).join(", ")}:{" "}
+                      {incompletos.length === 1 ? "o total não inclui" : "os totais não incluem"}{" "}
+                      componentes que a fonte não publica. Tratar ausência como zero produziria
+                      um ranking errado.
+                    </Warning>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </Card>
+
+          <Card
+            title="Benchmarks externos"
+            subtitle="Resultados de terceiros, já ligados pela identidade canônica — não por semelhança de nome."
+          >
+            {modelos.every((m) => m.externos.length === 0) ? (
+              <Empty>Nenhum benchmark externo coletado menciona estes modelos.</Empty>
+            ) : (
               <Scroll>
                 <table className="tnum w-full text-sm">
                   <thead>
                     <tr>
                       <th className={TH}>modelo</th>
                       <th className={TH}>benchmark</th>
-                      <th className={TH}>esforço</th>
                       <th className={TH}>métrica</th>
+                      <th className={TH}>esforço</th>
                       <th className={`${TH} text-right`}>valor</th>
                       <th className={`${TH} text-right`}>custo médio</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {comparacao.data.external
-                      .slice()
-                      .sort((a, b) => b.value - a.value)
-                      .map((e, i) => (
-                        <tr key={i}>
-                          <td className={`${TD} font-[family-name:var(--font-mono)] text-xs`}>
-                            {e.slug}
-                          </td>
-                          <td className={TD}>{e.benchmark_name}</td>
-                          <td className={TD}>
-                            {e.reasoning_effort ? <Tag>{e.reasoning_effort}</Tag> : "—"}
-                          </td>
-                          <td className={TD}>{e.metric}</td>
-                          <td className={`${TD} text-right`}>{e.value.toFixed(4)}</td>
+                    {modelos.flatMap((m) =>
+                      m.externos.map((e, i) => (
+                        <tr key={`${m.release_id}-${i}`}>
+                          <td className={TD}>{m.nome}</td>
+                          <td className={TD}>{e.benchmark_nome}</td>
+                          <td className={TD}>{e.metrica}</td>
+                          <td className={TD}>{e.esforco ? <Tag>{e.esforco}</Tag> : "—"}</td>
+                          <td className={`${TD} text-right`}>{e.valor.toFixed(4)}</td>
                           <td className={`${TD} text-right`}>
-                            {e.cost_usd_mean ? `$${e.cost_usd_mean.toFixed(2)}` : "—"}
+                            {e.custo_medio ? USD.format(e.custo_medio) : "—"}
                           </td>
                         </tr>
-                      ))}
+                      )),
+                    )}
                   </tbody>
                 </table>
               </Scroll>
-            ) : (
-              <Empty>
-                Nenhum benchmark externo coletado casa com estes modelos pelo nome.
-              </Empty>
-            )}
-          </Card>
-
-          <Card
-            title="Nas suas suites"
-            subtitle="Execuções próprias em que estes modelos foram alvo."
-          >
-            {comparacao.data?.own.length ? (
-              <Scroll>
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr>
-                      <th className={TH}>modelo</th>
-                      <th className={TH}>alvo</th>
-                      <th className={TH}>suite</th>
-                      <th className={TH}>execução</th>
-                      <th className={TH}>config_hash</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {comparacao.data.own.map((o, i) => (
-                      <tr key={i}>
-                        <td className={`${TD} font-[family-name:var(--font-mono)] text-xs`}>
-                          {o.slug}
-                        </td>
-                        <td className={TD}>{o.target}</td>
-                        <td className={TD}>
-                          {o.suite} v{o.suite_version}
-                        </td>
-                        <td className={TD}>#{o.run_id}</td>
-                        <td className={`${TD} font-[family-name:var(--font-mono)] text-xs text-[var(--text-muted)]`}>
-                          {o.config_hash.slice(0, 12)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </Scroll>
-            ) : (
-              <Empty>
-                Nenhuma execução própria usou estes modelos como alvo ainda.
-              </Empty>
             )}
           </Card>
         </>

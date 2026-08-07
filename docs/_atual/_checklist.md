@@ -16,13 +16,13 @@ Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado ·
 | Fase | Itens | Prontos | Andamento |
 |---|---:|---:|---|
 | A — fundação | 98 | 82 | `[~]` fatia 1 (identidade) entregue; próxima: providers/endpoints |
-| B — catálogo LLM | 38 | 11 | `[~]` Hugging Face e perfil entregues |
+| B — catálogo LLM | 39 | 13 | `[~]` Hugging Face, perfil e comparador 2–20 |
 | C — leaderboards | 24 | 0 | `[ ]` |
 | D — multimídia | 31 | 0 | `[ ]` |
 | E — EduLingo | 27 | 0 | `[ ]` |
 | F — agente | 21 | 0 | `[ ]` |
 | G — operação | 17 | 0 | `[ ]` |
-| **total** | **256** | **93** | |
+| **total** | **257** | **95** | |
 
 Invariantes que nunca podem regredir (verificados por teste, ver §H):
 `spec_sha256` · `config_hash` · retomada de execução · orçamento · cegueira do juiz ·
@@ -197,8 +197,9 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 - [x] perfil do modelo `/modelo/[id]` com identidade, aliases, endpoints, pesos abertos, preços, externos e execuções próprias
 - [x] histórico de preço (append-only, por componente)
 - [ ] `model_relation` preenchido quando o card declara `base_model` **e** o base é resolvível
-- [ ] comparador 2–20 modelos **e configurações**
-- [ ] comparador: só campos comuns × mostrar tudo
+- [x] comparador 2–20 **modelos** pela identidade canônica (specs, preço por componente, custo por cenário, externos)
+- [ ] comparador de **configurações** (high × xhigh × max lado a lado)
+- [x] comparador: só campos comuns × mostrar tudo
 - [ ] reconciliação canônica com LLM Stats e Artificial Analysis (depende das chaves)
 
 ## C. Leaderboards
@@ -290,6 +291,7 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 | 2026-08-06 | `docs/gap-analysis-v2.md` — 43 requisitos auditados; baseline 102 testes verde |
 | 2026-08-06 | Checklist criado; início da Fase A fatia 1 (identidade canônica) |
 | 2026-08-06 | **A1 entregue** — migration `84126b794e87`, `obsv.identity`, 5 rotas, 3 telas, 26 testes. `bun run check` verde com 128 testes |
+| 2026-08-07 | **B: comparador 2–20** por identidade canônica, com "só campos comuns", preço por componente e custo mensal por cenário |
 | 2026-08-07 | **B: Hugging Face** — coletor com commit SHA obrigatório, lista monitorada versionada, enriquecimento de release sem sobrescrita, 11 testes. `Qwen/Qwen3-235B-A22B` do Hub casou com `qwen/qwen3-235b-a22b` do gateway |
 | 2026-08-07 | **A4 entregue** — migration `661da3f150a0`, `obsv.pricing` com unidade declarada, simulador de cenário, 18 testes. 170 testes verdes. **Fase A completa** |
 | 2026-08-07 | **A3 entregue** — migration `ea00576cab6e`, motor de fotografia, diff, saúde das fontes, telas `/snapshots` e `/fontes`, 15 testes. 152 testes verdes |
