@@ -13,6 +13,8 @@ const LINKS = [
   { href: "/modelos", label: "Modelos", hint: "identidade canônica, um por modelo" },
   { href: "/identidade", label: "Identidade", hint: "fila de nomes ambíguos" },
   { href: "/comparar", label: "Comparar modelos", hint: "specs lado a lado" },
+  { href: "/snapshots", label: "Fotografias", hint: "atualizar e ver o que mudou" },
+  { href: "/fontes", label: "Fontes", hint: "saúde, credenciais e atribuição" },
 ];
 
 export function Nav() {

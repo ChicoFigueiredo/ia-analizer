@@ -32,6 +32,9 @@ SPEC = SourceSpec(
     attribution_required=True,
     attribution_text="Catálogo de modelos de imagem e vídeo do ImageRouter.",
     notes="API publica de modelos, sem autenticacao.",
+    access_method="api_publica",
+    requires_auth=False,
+    cadence_seconds=86_400,
 )
 
 MODELS_URL = "https://api.imagerouter.io/v3/models"

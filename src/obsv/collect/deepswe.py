@@ -36,6 +36,9 @@ SPEC = SourceSpec(
     attribution_required=True,
     attribution_text="Dados do leaderboard público DeepSWE, por Datacurve.",
     notes="JSON publico, sem autenticacao.",
+    access_method="json_publico",
+    requires_auth=False,
+    cadence_seconds=86_400,
 )
 
 LEADERBOARD_URL = "https://deepswe.datacurve.ai/artifacts/v1.1/leaderboard-live.json"

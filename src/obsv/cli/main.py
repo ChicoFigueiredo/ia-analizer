@@ -14,7 +14,7 @@ from obsv import __version__
 from obsv.agent.client import AgentUnavailable, build_agent
 from obsv.authoring.loader import load_profile, load_suite, load_targets
 from obsv.catalog.queries import price_changes
-from obsv.collect import COLLECTORS, NEEDS_CREDENTIALS, collect
+from obsv.collect import COLLECTORS, collect
 from obsv.compile.planner import plan_run
 from obsv.core.errors import ObsvError
 from obsv.core.settings import get_settings
@@ -23,11 +23,9 @@ from obsv.db.models import (
     Benchmark,
     BenchmarkObservation,
     BenchmarkVersion,
-    ExternalSource,
     HumanReviewTask,
     MeasurementBatch,
     Run,
-    SourceArtifact,
     SuiteVersion,
 )
 from obsv.db.session import create_all, get_engine, session_scope
@@ -53,11 +51,13 @@ app = typer.Typer(
 )
 suite_app = typer.Typer(no_args_is_help=True, help="Suites declaradas em YAML.")
 identity_app = typer.Typer(no_args_is_help=True, help="Identidade canonica e aliases por fonte.")
+snapshot_app = typer.Typer(no_args_is_help=True, help="Fotografias do mercado e o que mudou.")
 catalog_app = typer.Typer(no_args_is_help=True, help="Catalogo do gateway (precos, contexto).")
 review_app = typer.Typer(no_args_is_help=True, help="Fila de revisao humana.")
 db_app = typer.Typer(no_args_is_help=True, help="Banco e migrations.")
 app.add_typer(suite_app, name="suite")
 app.add_typer(identity_app, name="identity")
+app.add_typer(snapshot_app, name="snapshot")
 app.add_typer(catalog_app, name="catalog")
 app.add_typer(review_app, name="review")
 app.add_typer(db_app, name="db")
@@ -1063,6 +1063,182 @@ def identity_review(
         console.print(Panel("\n".join(linhas), title=f"alias {item['alias_id']}"))
 
 
+# ------------------------------------------------------------ fotografia
+
+
+@snapshot_app.command("create")
+def snapshot_create_cmd(
+    only: Annotated[
+        list[str] | None, typer.Option("--only", help="coletar so estas fontes")
+    ] = None,
+    endpoints_limit: Annotated[int, typer.Option("--endpoints-limit")] = 25,
+) -> None:
+    """ATUALIZAR FOTOGRAFIA: coleta tudo, compara com a anterior e publica."""
+    from obsv.snapshot import run_snapshot
+
+    settings = get_settings()
+
+    def _progresso(fonte: str, mensagem: str) -> None:
+        console.print(f"  [dim]{fonte}[/] {mensagem}")
+
+    relatorio = asyncio.run(
+        run_snapshot(
+            get_engine(settings),
+            settings=settings,
+            only=only,
+            initiated_by="cli",
+            endpoints_limit=endpoints_limit,
+            on_progress=_progresso,
+        )
+    )
+
+    cor = {"completed": "green", "partial": "yellow", "failed": "red"}.get(
+        relatorio.status, "white"
+    )
+    console.print(
+        f"\n[{cor}]{relatorio.status}[/] fotografia [bold]{relatorio.snapshot_id}[/] · "
+        f"{relatorio.mudancas} mudancas"
+    )
+    if relatorio.primeira_fotografia:
+        console.print("[dim]primeira fotografia: nao havia com o que comparar.[/]")
+    for fonte in relatorio.fontes:
+        if fonte.status == "ok":
+            continue
+        marca = "[red]x[/]" if fonte.status == "failed" else "[yellow]-[/]"
+        console.print(f"  {marca} {fonte.slug}: {fonte.error}")
+    if relatorio.mudancas:
+        console.print(f"\nveja o que mudou: [bold]obsv snapshot show {relatorio.snapshot_id}[/]")
+
+
+@snapshot_app.command("list")
+def snapshot_list_cmd(limit: Annotated[int, typer.Option("--limit", "-n")] = 15) -> None:
+    """Fotografias ja tiradas."""
+    from obsv.snapshot import lista_snapshots
+
+    with session_scope(get_engine()) as session:
+        linhas = lista_snapshots(session, limit=limit)
+
+    if not linhas:
+        console.print("nenhuma fotografia ainda. Rode: [bold]obsv snapshot create[/]")
+        return
+    table = Table(title="fotografias")
+    table.add_column("id", justify="right")
+    table.add_column("status")
+    table.add_column("fontes ok/total", justify="right")
+    table.add_column("mudancas", justify="right")
+    table.add_column("iniciada por")
+    table.add_column("quando")
+    for linha in linhas:
+        cor = {"completed": "green", "partial": "yellow", "failed": "red"}.get(
+            linha["status"], "white"
+        )
+        table.add_row(
+            str(linha["id"]),
+            f"[{cor}]{linha['status']}[/]",
+            f"{linha['fontes_ok']}/{linha['fontes_total']}",
+            str(linha["mudancas"]),
+            linha["iniciado_por"],
+            (linha["started_at"] or "")[:19],
+        )
+    console.print(table)
+
+
+@snapshot_app.command("show")
+def snapshot_show_cmd(
+    snapshot_id: Annotated[int, typer.Argument()],
+    severity: Annotated[str | None, typer.Option("--severidade", help="alta|media|info")] = None,
+    limit: Annotated[int, typer.Option("--limit", "-n")] = 25,
+) -> None:
+    """Detalhe de uma fotografia: fontes, falhas e o que mudou."""
+    from obsv.snapshot import detalhe_snapshot, mudancas
+
+    with session_scope(get_engine()) as session:
+        detalhe = detalhe_snapshot(session, snapshot_id)
+        if detalhe is None:
+            _fail(f"fotografia {snapshot_id} nao encontrada")
+        linhas = mudancas(session, snapshot_id, severity=severity, limit=limit)
+
+    console.print(
+        Panel(
+            f"status: [bold]{detalhe['status']}[/]\n"
+            f"fontes: {detalhe['fontes_ok']} ok · {detalhe['fontes_falharam']} falharam · "
+            f"{detalhe['fontes_puladas']} puladas\n"
+            f"artefatos: {detalhe['artefatos']} · mudancas: {detalhe['mudancas']}\n"
+            f"inicio: {detalhe['started_at']}  ·  publicada: {detalhe['published_at']}",
+            title=f"fotografia {snapshot_id}",
+        )
+    )
+
+    fontes = Table(title="fontes")
+    fontes.add_column("fonte")
+    fontes.add_column("status")
+    fontes.add_column("registros", justify="right")
+    fontes.add_column("motivo / aviso")
+    for fonte in detalhe["fontes"]:
+        cor = {"ok": "green", "failed": "red", "skipped": "yellow"}.get(fonte["status"], "white")
+        aviso = fonte["erro"] or ("; ".join(fonte["avisos"])[:70] if fonte["avisos"] else "")
+        fontes.add_row(
+            fonte["fonte"], f"[{cor}]{fonte['status']}[/]", str(fonte["registros"]), aviso
+        )
+    console.print(fontes)
+
+    if not linhas:
+        console.print("[dim]nenhuma mudanca registrada nesta fotografia.[/]")
+        return
+    tabela = Table(title="o que mudou")
+    tabela.add_column("sev")
+    tabela.add_column("tipo")
+    tabela.add_column("chave")
+    tabela.add_column("campo")
+    tabela.add_column("antes", justify="right")
+    tabela.add_column("depois", justify="right")
+    tabela.add_column("%", justify="right")
+    for m in linhas:
+        cor = {"alta": "red", "media": "yellow"}.get(m["severidade"], "dim")
+        tabela.add_row(
+            f"[{cor}]{m['severidade']}[/]",
+            m["tipo"],
+            m["chave"][:44],
+            m["campo"] or m["mudanca"],
+            str(m["antes"])[:18],
+            str(m["depois"])[:18],
+            f"{m['pct']:+.0f}%" if m["pct"] is not None else "-",
+        )
+    console.print(tabela)
+
+
+@snapshot_app.command("diff")
+def snapshot_diff_cmd(
+    de: Annotated[int, typer.Argument()],
+    para: Annotated[int, typer.Argument()],
+    limit: Annotated[int, typer.Option("--limit", "-n")] = 40,
+) -> None:
+    """Mudancas gravadas quando `para` foi comparada com `de`."""
+    from obsv.db.models import SnapshotChange
+    from obsv.snapshot import mudancas
+
+    with session_scope(get_engine()) as session:
+        registrado = session.scalar(
+            select(func.count(SnapshotChange.id)).where(
+                SnapshotChange.snapshot_id == para, SnapshotChange.snapshot_from == de
+            )
+        )
+        if not registrado:
+            _fail(
+                f"a fotografia {para} nao foi comparada com a {de}. O diff e calculado "
+                "na publicacao, sempre contra a fotografia anterior."
+            )
+        linhas = mudancas(session, para, limit=limit)
+
+    console.print(f"[bold]{len(linhas)}[/] mudancas de {de} para {para}")
+    for m in linhas:
+        cor = {"alta": "red", "media": "yellow"}.get(m["severidade"], "dim")
+        console.print(
+            f"  [{cor}]{m['severidade']:<5}[/] {m['tipo']:<9} {m['chave'][:40]:<40} "
+            f"{m['campo'] or m['mudanca']}: {m['antes']} -> {m['depois']}"
+        )
+
+
 # ------------------------------------------------------------------ coleta
 
 
@@ -1111,37 +1287,51 @@ def collect_cmd(
 
 @app.command("sources")
 def sources_cmd() -> None:
-    """Fontes publicas configuradas e o que cada uma traz."""
-    engine = get_engine()
+    """Fontes registradas, saude e atribuicao exigida."""
+    from obsv.snapshot import estado_das_fontes
+
+    with session_scope(get_engine()) as session:
+        estados = estado_das_fontes(session)
+
+    cores = {
+        "ok": "green",
+        "stale": "yellow",
+        "com_erro": "red",
+        "needs_auth": "yellow",
+        "sem_coletor": "dim",
+        "nunca_coletada": "dim",
+    }
     table = Table(title="fontes")
     table.add_column("slug")
+    table.add_column("estado")
     table.add_column("o que traz")
     table.add_column("acesso")
-    table.add_column("ultima coleta")
+    table.add_column("ultimo sucesso")
     table.add_column("atribuicao")
-
-    with session_scope(engine) as session:
-        for slug, (spec, _fn, desc) in sorted(COLLECTORS.items()):
-            row = session.scalar(
-                select(SourceArtifact)
-                .join(ExternalSource, SourceArtifact.source_id == ExternalSource.id)
-                .where(ExternalSource.slug == slug)
-                .order_by(SourceArtifact.id.desc())
-                .limit(1)
-            )
-            table.add_row(
-                slug,
-                desc,
-                spec.source_type,
-                row.fetched_at[:19] if row else "[dim]nunca[/]",
-                "obrigatoria" if spec.attribution_required else "-",
-            )
+    for e in estados:
+        cor = cores.get(e["estado"], "white")
+        table.add_row(
+            e["slug"],
+            f"[{cor}]{e['estado']}[/]",
+            (e["traz"] or "-")[:44],
+            e["acesso"] or "-",
+            (e["ultimo_sucesso"] or "nunca")[:19],
+            "obrigatoria" if e["atribuicao_obrigatoria"] else "-",
+        )
     console.print(table)
 
-    if NEEDS_CREDENTIALS:
-        console.print("\n[yellow]fontes documentadas que exigem chave[/] (ainda nao coletadas):")
-        for slug, note in NEEDS_CREDENTIALS.items():
-            console.print(f"  · {slug} — [dim]{note}[/]")
+    pendentes = [e for e in estados if e["estado"] in {"needs_auth", "sem_coletor"}]
+    if pendentes:
+        console.print("\n[yellow]o que falta para cobrir todas as fontes[/]:")
+        for e in pendentes:
+            if e["estado"] == "needs_auth":
+                console.print(f"  · {e['slug']} — defina [bold]{e['auth_env_var']}[/] no .env")
+            else:
+                console.print(f"  · {e['slug']} — coletor ainda nao implementado")
+
+    com_erro = [e for e in estados if e["ultimo_erro"]]
+    for e in com_erro:
+        console.print(f"  [red]x[/] {e['slug']}: {e['ultimo_erro'][:100]}")
 
 
 @app.command("benchmarks")

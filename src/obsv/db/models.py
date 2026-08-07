@@ -371,6 +371,13 @@ class CatalogModelSnapshot(Base):
     model_release_id: Mapped[int | None] = mapped_column(ForeignKey("model_release.id"))
     source_entity_id: Mapped[int | None] = mapped_column(ForeignKey("source_entity.id"))
 
+    # Bitemporalidade: `observed_at` e quando o observatorio viu; `valid_from` /
+    # `valid_to` e desde quando o valor vale; `snapshot_id` e em qual fotografia
+    # ele apareceu. Sao tres perguntas diferentes.
+    snapshot_id: Mapped[int | None] = mapped_column(ForeignKey("snapshot_run.id"))
+    valid_from: Mapped[str | None] = mapped_column(String(40))
+    valid_to: Mapped[str | None] = mapped_column(String(40))
+
     __table_args__ = (
         UniqueConstraint("source", "model_slug", "observed_at", name="uq_catalog_obs"),
         Index("ix_catalog_slug_time", "model_slug", "observed_at"),
@@ -400,6 +407,24 @@ class ExternalSource(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     notes: Mapped[str | None] = mapped_column(Text)
 
+    # Como se coleta, e com qual credencial. Uma fonte sem chave aparece como
+    # NEEDS_AUTH em vez de sumir da lista - ausencia silenciosa e o que faz
+    # alguem achar que o observatorio ja cobre tudo.
+    access_method: Mapped[str | None] = mapped_column(String(40))
+    requires_auth: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    auth_env_var: Mapped[str | None] = mapped_column(String(80))
+    license: Mapped[str | None] = mapped_column(String(120))
+    rate_limit_note: Mapped[str | None] = mapped_column(Text)
+
+    # Saude: uma fonte que falhou nao pode apagar o que ela ja trouxe, mas
+    # tambem nao pode fingir que o dado e de agora.
+    cadence_seconds: Mapped[int | None] = mapped_column(Integer)
+    stale_after_seconds: Mapped[int | None] = mapped_column(Integer)
+    last_attempt_at: Mapped[str | None] = mapped_column(String(40))
+    last_success_at: Mapped[str | None] = mapped_column(String(40))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    retry_after: Mapped[str | None] = mapped_column(String(40))
+
 
 class SourceArtifact(Base):
     """O payload bruto exatamente como veio, com hash.
@@ -423,6 +448,8 @@ class SourceArtifact(Base):
     mime_type: Mapped[str | None] = mapped_column(String(120))
     storage_path: Mapped[str] = mapped_column(Text, nullable=False)
     parser_version: Mapped[str | None] = mapped_column(String(60))
+    snapshot_id: Mapped[int | None] = mapped_column(ForeignKey("snapshot_run.id"))
+    license: Mapped[str | None] = mapped_column(String(120))
 
     source: Mapped[ExternalSource] = relationship()
 
@@ -520,6 +547,8 @@ class BenchmarkObservation(Base):
         ForeignKey("execution_configuration.id")
     )
     provider_endpoint_id: Mapped[int | None] = mapped_column(ForeignKey("provider_endpoint.id"))
+    snapshot_id: Mapped[int | None] = mapped_column(ForeignKey("snapshot_run.id"))
+    source_published_at: Mapped[str | None] = mapped_column(String(40))
 
     benchmark_version: Mapped[BenchmarkVersion] = relationship()
     artifact: Mapped[SourceArtifact] = relationship()
@@ -765,6 +794,98 @@ class IdentityReview(Base):
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
 
     __table_args__ = (Index("ix_review_alias", "alias_id"),)
+
+
+class SnapshotRun(Base):
+    """Uma fotografia do mercado inteiro.
+
+    E a unidade que o botao ATUALIZAR FOTOGRAFIA cria. Sem ela, cada coleta era
+    um evento solto: nao dava para perguntar "o que mudou desde a semana
+    passada" nem "quais fontes falharam nesta rodada".
+    """
+
+    __tablename__ = "snapshot_run"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
+    initiated_by: Mapped[str] = mapped_column(String(120), nullable=False, default="cli")
+    collector_version: Mapped[str | None] = mapped_column(String(60))
+    started_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    finished_at: Mapped[str | None] = mapped_column(String(40))
+    published_at: Mapped[str | None] = mapped_column(String(40))
+    sources_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sources_ok: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sources_failed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sources_skipped: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    changes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (Index("ix_snapshot_status", "status", "started_at"),)
+
+
+class SnapshotSourceRun(Base):
+    """O que aconteceu com UMA fonte dentro de uma fotografia.
+
+    Uma fonte que falhou nao apaga o dado anterior: ela vira uma linha com
+    status `failed` e motivo, e a fotografia inteira vira `partial`.
+    """
+
+    __tablename__ = "snapshot_source_run"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(
+        ForeignKey("snapshot_run.id", ondelete="CASCADE"), nullable=False
+    )
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("external_source.id"))
+    source_slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
+    started_at: Mapped[str | None] = mapped_column(String(40))
+    finished_at: Mapped[str | None] = mapped_column(String(40))
+    source_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("source_artifact.id"))
+    changed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    records: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    inserted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    warnings_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+
+    __table_args__ = (
+        UniqueConstraint("snapshot_id", "source_slug", name="uq_snapshot_source"),
+        Index("ix_snapshot_source", "snapshot_id", "status"),
+    )
+
+
+class SnapshotChange(Base):
+    """O que mudou de uma fotografia para a outra.
+
+    `old_value_json` e `new_value_json` guardam o valor inteiro, nao so o texto:
+    e o que permite reconstruir a mudanca sem reabrir os dois snapshots.
+    """
+
+    __tablename__ = "snapshot_change"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(
+        ForeignKey("snapshot_run.id", ondelete="CASCADE"), nullable=False
+    )
+    snapshot_from: Mapped[int | None] = mapped_column(ForeignKey("snapshot_run.id"))
+
+    entity_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    entity_key: Mapped[str] = mapped_column(String(300), nullable=False)
+    entity_id: Mapped[int | None] = mapped_column(Integer)
+    source_slug: Mapped[str | None] = mapped_column(String(80))
+    field_path: Mapped[str | None] = mapped_column(String(120))
+
+    change_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False, default="info")
+    old_value_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    new_value_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    pct: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    __table_args__ = (
+        Index("ix_change_snapshot", "snapshot_id", "entity_type"),
+        Index("ix_change_severity", "snapshot_id", "severity"),
+    )
 
 
 class Provider(Base):

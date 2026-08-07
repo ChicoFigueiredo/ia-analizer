@@ -26,6 +26,13 @@ PARSER_VERSION = "obsv-collect/0.1.0"
 
 @dataclass(frozen=True)
 class SourceSpec:
+    """Registro de uma fonte. Mora no codigo e e reaplicado no banco a cada coleta.
+
+    `requires_auth` + `auth_env_var` existem para que uma fonte sem credencial
+    apareca como NEEDS_AUTH em vez de sumir da lista: ausencia silenciosa e o
+    que faz alguem achar que o observatorio ja cobre tudo.
+    """
+
     slug: str
     name: str
     source_type: str
@@ -34,6 +41,14 @@ class SourceSpec:
     attribution_required: bool = True
     attribution_text: str | None = None
     notes: str | None = None
+    access_method: str = "api_oficial"
+    requires_auth: bool = False
+    auth_env_var: str | None = None
+    license: str | None = None
+    rate_limit_note: str | None = None
+    cadence_seconds: int | None = None
+    stale_after_seconds: int | None = None
+    enabled: bool = True
 
 
 @dataclass
@@ -51,25 +66,24 @@ class CollectReport:
 def get_or_create_source(session: Session, spec: SourceSpec) -> ExternalSource:
     row = session.scalar(select(ExternalSource).where(ExternalSource.slug == spec.slug))
     if row is None:
-        row = ExternalSource(
-            slug=spec.slug,
-            name=spec.name,
-            source_type=spec.source_type,
-            base_url=spec.base_url,
-            terms_url=spec.terms_url,
-            attribution_required=spec.attribution_required,
-            attribution_text=spec.attribution_text,
-            notes=spec.notes,
-        )
+        row = ExternalSource(slug=spec.slug, name=spec.name, source_type=spec.source_type)
         session.add(row)
-        session.flush()
-    else:
-        # Metadados da fonte moram no codigo: reaplicar mantem o banco alinhado.
-        row.name = spec.name
-        row.base_url = spec.base_url
-        row.terms_url = spec.terms_url
-        row.attribution_required = spec.attribution_required
-        row.attribution_text = spec.attribution_text
+    # Metadados da fonte moram no codigo: reaplicar mantem o banco alinhado.
+    row.name = spec.name
+    row.source_type = spec.source_type
+    row.base_url = spec.base_url
+    row.terms_url = spec.terms_url
+    row.attribution_required = spec.attribution_required
+    row.attribution_text = spec.attribution_text
+    row.notes = spec.notes
+    row.access_method = spec.access_method
+    row.requires_auth = spec.requires_auth
+    row.auth_env_var = spec.auth_env_var
+    row.license = spec.license
+    row.rate_limit_note = spec.rate_limit_note
+    row.cadence_seconds = spec.cadence_seconds
+    row.stale_after_seconds = spec.stale_after_seconds
+    session.flush()
     return row
 
 

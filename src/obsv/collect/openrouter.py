@@ -32,6 +32,11 @@ SPEC = SourceSpec(
     attribution_required=False,
     attribution_text="Catálogo e preços do OpenRouter.",
     notes="Endpoint /models e publico; execucao exige chave.",
+    access_method="api_oficial",
+    requires_auth=False,
+    auth_env_var="OPENROUTER_API_KEY",
+    cadence_seconds=21_600,
+    license="Termos do OpenRouter",
 )
 
 

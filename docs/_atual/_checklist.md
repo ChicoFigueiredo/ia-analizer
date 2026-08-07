@@ -1,7 +1,7 @@
 # Checklist do observatório — estado vivo
 
 **Última atualização:** 6 de agosto de 2026 · branch `feat/observatorio-v2`
-**Baseline:** `bun run check` verde — ruff · 137 testes · ESLint + `tsc`
+**Baseline:** `bun run check` verde — ruff · 152 testes · ESLint + `tsc`
 
 Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado · `[🔒]` bloqueado
 (credencial/licença/termos) · `[-]` decidido não fazer, com motivo.
@@ -15,14 +15,14 @@ Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado ·
 
 | Fase | Itens | Prontos | Andamento |
 |---|---:|---:|---|
-| A — fundação | 46 | 45 | `[~]` fatia 1 (identidade) entregue; próxima: providers/endpoints |
+| A — fundação | 78 | 63 | `[~]` fatia 1 (identidade) entregue; próxima: providers/endpoints |
 | B — catálogo LLM | 38 | 0 | `[ ]` |
 | C — leaderboards | 24 | 0 | `[ ]` |
 | D — multimídia | 31 | 0 | `[ ]` |
 | E — EduLingo | 27 | 0 | `[ ]` |
 | F — agente | 21 | 0 | `[ ]` |
 | G — operação | 17 | 0 | `[ ]` |
-| **total** | **204** | **45** | |
+| **total** | **236** | **63** | |
 
 Invariantes que nunca podem regredir (verificados por teste, ver §H):
 `spec_sha256` · `config_hash` · retomada de execução · orçamento · cegueira do juiz ·
@@ -131,22 +131,29 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 - [ ] endpoint pinning entra no `config_hash` (fica para quando o executor escolher endpoint)
 - [ ] `attempt.provider_endpoint_id` preenchido pelo executor a partir do provider que serviu
 
-### A3. Snapshot engine — botão ATUALIZAR FOTOGRAFIA  `[ ]`
+### A3. Snapshot engine — botão ATUALIZAR FOTOGRAFIA  `[x]` — migration `ea00576cab6e`
 
-- [ ] migration `m06_snapshots`: `snapshot_run`, `snapshot_source_run`, `snapshot_change`
-- [ ] colunas de bitemporalidade: `snapshot_id`, `valid_from`, `valid_to`, `source_published_at`
-- [ ] colunas de saúde em `external_source`: `access_method`, `requires_auth`, `auth_env_var`, `cadence_seconds`, `last_success_at`, `last_attempt_at`, `last_error`, `retry_after`, `rate_limit_note`, `license`
-- [ ] estados: `queued/running/partial/completed/failed/cancelled/published`
-- [ ] os 13 passos da §9.1, na ordem
-- [ ] fonte que falha **não** apaga dado anterior; vira `stale` com motivo e próxima tentativa
-- [ ] diff genérico: preço, contexto, providers, endpoint, disponibilidade, modalidade, benchmark, score, alias, versão, release, licença, parâmetros, deprecação
-- [ ] `POST /api/snapshots`, `GET /api/snapshots`, `/{id}`, `/{id}/status`, `/diff`
-- [ ] `GET /api/sources`, `POST /api/sources/{id}/collect`, `GET /api/sources/{id}/health`
-- [ ] UI `/snapshots`: botão, progresso por fonte, diff, erros, relatório
-- [ ] UI `/fontes`: habilitada, acesso, auth necessária/configurada, último sucesso, último erro, rate limit, atribuição, termos, health
-- [ ] consulta "as of snapshot" e comparação A × B
-- [ ] segredo nunca chega ao browser (teste)
-- [ ] testes: snapshot completo, parcial, cancelado, stale, diff de campo removido
+- [x] migration: `snapshot_run`, `snapshot_source_run`, `snapshot_change`
+- [x] bitemporalidade: `snapshot_id`, `valid_from`, `valid_to`, `source_published_at`
+- [x] saúde em `external_source`: `access_method`, `requires_auth`, `auth_env_var`, `cadence_seconds`, `stale_after_seconds`, `last_success_at`, `last_attempt_at`, `last_error`, `retry_after`, `rate_limit_note`, `license`
+- [x] estados `queued/running/partial/completed/failed`; `partial` e `completed` são publicadas
+- [x] os passos da §9.1, na ordem, com a lista de fontes congelada no início
+- [x] fonte que falha **não** apaga dado anterior; vira `com_erro` e a fotografia vira parcial
+- [x] fonte sem credencial vira `skipped` com NEEDS_AUTH — não `failed`
+- [x] diff de modelo (preço entrada/saída, contexto, modalidade, entrada/saída do catálogo)
+- [x] diff de endpoint (preço, quantização, apareceu/sumiu)
+- [x] diff de benchmark (valor, apareceu/sumiu)
+- [x] severidade: preço +20% e sumiço = alta; queda e contexto = média; novo = info
+- [x] `POST /api/snapshots` (em segundo plano, uma por vez), `GET /api/snapshots`, `/{id}`, `/{id}/status`, `/{id}/changes`, `/diff`
+- [x] `GET /api/sources` com saúde, `GET /api/sources/{slug}/health`, `POST /api/sources/{slug}/collect` pelo mesmo pipeline
+- [x] UI `/snapshots`: botão, progresso por fonte, lista de mudanças com severidade e variação
+- [x] UI `/fontes`: estado, acesso, credencial (nome da variável, nunca o valor), último sucesso, último erro, atribuição, termos
+- [x] segredo nunca chega ao browser (teste)
+- [x] CLI `obsv snapshot create|list|show|diff` e `obsv sources` com saúde
+- [x] testes (15): severidade de preço, novo/removido, **fonte sem dado novo não gera remoção**, estado vigente vs carimbado, primeira fotografia, falha parcial, NEEDS_AUTH, payload idêntico, stale, segredo, fonte listada sem chave
+- [ ] `as of snapshot` nas telas (`snapshot_para_data()` existe no backend)
+- [ ] comparar duas fotografias quaisquer (hoje o diff é sempre contra a anterior; o endpoint recusa pares nunca comparados em vez de inventar)
+- [ ] rollback lógico de fotografia
 
 ### A4. Preços genéricos  `[ ]`
 
@@ -271,6 +278,8 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 | 2026-08-06 | `docs/gap-analysis-v2.md` — 43 requisitos auditados; baseline 102 testes verde |
 | 2026-08-06 | Checklist criado; início da Fase A fatia 1 (identidade canônica) |
 | 2026-08-06 | **A1 entregue** — migration `84126b794e87`, `obsv.identity`, 5 rotas, 3 telas, 26 testes. `bun run check` verde com 128 testes |
+| 2026-08-07 | **A3 entregue** — migration `ea00576cab6e`, motor de fotografia, diff, saúde das fontes, telas `/snapshots` e `/fontes`, 15 testes. 152 testes verdes |
+| 2026-08-07 | Defeito grave achado rodando sobre dados reais: a 2ª fotografia acusou 780 remoções falsas porque a fonte devolveu payload idêntico. "Não coletar de novo" não é "sumiu" — corrigido e coberto por teste |
 | 2026-08-06 | **A2 entregue** — migration `d12ca99220ce`, coletor de endpoints, 9 testes com payload real do OpenRouter. 137 testes verdes |
 | 2026-08-06 | Ganho inesperado: o endpoint declara o modelo datado que serve, então a fonte resolve com evidência o que a heurística só sabia perguntar |
 | 2026-08-06 | Defeito encontrado ao rodar sobre dados reais: `4.5` e `4-5` viravam releases diferentes. Corrigido no normalizador; o caso datado (`4-5-20251101`) agora vai para a fila em vez de duplicar |

@@ -468,3 +468,88 @@ export type FilaIdentidade = {
   contagem: Record<string, number>;
   itens: ItemDaFila[];
 };
+
+// ------------------------------------------------------------ fotografias
+
+export type SnapshotResumo = {
+  id: number;
+  status: "queued" | "running" | "partial" | "completed" | "failed" | "cancelled" | "published";
+  iniciado_por: string;
+  coletor: string | null;
+  started_at: string;
+  finished_at: string | null;
+  published_at: string | null;
+  fontes_total: number;
+  fontes_ok: number;
+  fontes_falharam: number;
+  fontes_puladas: number;
+  mudancas: number;
+  notas: string | null;
+};
+
+export type SnapshotFonte = {
+  fonte: string;
+  status: string;
+  started_at: string | null;
+  finished_at: string | null;
+  registros: number;
+  inseridos: number;
+  mudou: boolean;
+  erro: string | null;
+  avisos: string[];
+};
+
+export type SnapshotDetalhe = SnapshotResumo & {
+  fontes: SnapshotFonte[];
+  artefatos: number;
+  mudancas_por_severidade: Record<string, number>;
+  mudancas_por_tipo: Record<string, number>;
+};
+
+export type SnapshotsResponse = {
+  em_andamento: boolean;
+  snapshots: SnapshotResumo[];
+};
+
+export type Mudanca = {
+  id: number;
+  tipo: string;
+  chave: string;
+  fonte: string | null;
+  campo: string | null;
+  mudanca: "adicionado" | "removido" | "alterado";
+  severidade: "alta" | "media" | "info";
+  antes: unknown;
+  depois: unknown;
+  pct: number | null;
+  snapshot_de: number | null;
+};
+
+export type FonteSaude = SourceRow & {
+  nome: string;
+  traz: string | null;
+  estado: "ok" | "stale" | "com_erro" | "needs_auth" | "sem_coletor" | "nunca_coletada";
+  habilitada: boolean;
+  acesso: string | null;
+  exige_auth: boolean;
+  /** O NOME da variável de ambiente. O valor nunca sai do backend. */
+  auth_env_var: string | null;
+  auth_configurada: boolean | null;
+  cadencia_segundos: number | null;
+  stale_apos_segundos: number | null;
+  idade_segundos: number | null;
+  ultima_tentativa: string | null;
+  ultimo_sucesso: string | null;
+  ultimo_erro: string | null;
+  retry_after: string | null;
+  rate_limit: string | null;
+  licenca: string | null;
+  atribuicao_obrigatoria: boolean;
+  atribuicao: string | null;
+  termos_url: string | null;
+};
+
+export type FontesResponse = {
+  sources: FonteSaude[];
+  needs_credentials: { slug: string; note: string }[];
+};

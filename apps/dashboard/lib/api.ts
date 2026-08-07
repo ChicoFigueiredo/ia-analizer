@@ -1,5 +1,9 @@
 import type {
   AttemptDetail,
+  FontesResponse,
+  Mudanca,
+  SnapshotDetalhe,
+  SnapshotsResponse,
   FilaIdentidade,
   ModelosResponse,
   PerfilModelo,
@@ -67,6 +71,22 @@ export const api = {
   attempt: (attemptId: number) => get<AttemptDetail>(`/api/attempts/${attemptId}`),
   review: (runId: number) => get<ReviewTask[]>(`/api/runs/${runId}/review`),
   sources: () => get<SourcesResponse>("/api/sources"),
+  fontes: () => get<FontesResponse>("/api/sources"),
+  snapshots: () => get<SnapshotsResponse>("/api/snapshots"),
+  snapshot: (id: number) => get<SnapshotDetalhe>(`/api/snapshots/${id}`),
+  snapshotChanges: (id: number, severity?: string) =>
+    get<Mudanca[]>(
+      `/api/snapshots/${id}/changes${severity ? `?severity=${encodeURIComponent(severity)}` : ""}`,
+    ),
+  atualizarFotografia: async (body: { sources?: string[]; endpoints_limit?: number } = {}) => {
+    const res = await fetch("/api/snapshots", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ initiated_by: "painel", ...body }),
+    });
+    if (!res.ok) throw new ApiError((await res.text()).slice(0, 300), { status: res.status });
+    return res.json() as Promise<{ ok: boolean; em_andamento: boolean; mensagem: string }>;
+  },
   catalog: (params: { source?: string; search?: string; incluidos?: boolean } = {}) => {
     const query = new URLSearchParams();
     if (params.source) query.set("source", params.source);
@@ -141,4 +161,8 @@ export const keys = {
   models: (search: string) => ["models", search] as const,
   model: (id: number) => ["model", id] as const,
   identityQueue: (status: string) => ["identity-queue", status] as const,
+  fontes: ["fontes"] as const,
+  snapshots: ["snapshots"] as const,
+  snapshot: (id: number) => ["snapshot", id] as const,
+  snapshotChanges: (id: number, severity: string) => ["snapshot-changes", id, severity] as const,
 };

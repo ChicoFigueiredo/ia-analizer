@@ -316,44 +316,181 @@ def review_submit(task_id: int, payload: ReviewSubmission) -> dict[str, Any]:
 # ------------------------------------------------------ fontes externas
 
 
+def _linha_de_fonte(estado: dict[str, Any]) -> dict[str, Any]:
+    """Traduz a saude para o formato que o painel ja consome, sem perder nada.
+
+    Nunca inclui o VALOR de um segredo - so o nome da variavel e se ela existe.
+    """
+    return {
+        "slug": estado["slug"],
+        "name": estado["nome"],
+        "brings": estado["traz"],
+        "access": estado["acesso"],
+        "base_url": estado["base_url"],
+        "terms_url": estado["termos_url"],
+        "attribution_required": estado["atribuicao_obrigatoria"],
+        "attribution_text": estado["atribuicao"],
+        "last_fetched_at": estado["ultimo_sucesso"],
+        "last_sha256": estado["ultimo_sha256"],
+        "last_artifact_path": estado["ultimo_artefato"],
+        "last_source_url": estado["base_url"],
+        **estado,
+    }
+
+
 @api.get("/api/sources")
 def sources() -> dict[str, Any]:
-    """Fontes coletadas, ultima coleta e atribuicao exigida."""
-    from obsv.collect import COLLECTORS, NEEDS_CREDENTIALS
-    from obsv.db.models import ExternalSource, SourceArtifact
+    """Fontes, saude e atribuicao exigida."""
+    from obsv.collect import NEEDS_CREDENTIALS
+    from obsv.snapshot import estado_das_fontes
 
     with session_scope(get_engine()) as session:
-        rows = []
-        for slug, (spec, _fn, desc) in sorted(COLLECTORS.items()):
-            artifact = session.scalar(
-                select(SourceArtifact)
-                .join(ExternalSource, SourceArtifact.source_id == ExternalSource.id)
-                .where(ExternalSource.slug == slug)
-                .order_by(SourceArtifact.id.desc())
-                .limit(1)
-            )
-            rows.append(
-                {
-                    "slug": slug,
-                    "name": spec.name,
-                    "brings": desc,
-                    "access": spec.source_type,
-                    "base_url": spec.base_url,
-                    "terms_url": spec.terms_url,
-                    "attribution_required": spec.attribution_required,
-                    "attribution_text": spec.attribution_text,
-                    "last_fetched_at": artifact.fetched_at if artifact else None,
-                    "last_sha256": artifact.sha256 if artifact else None,
-                    "last_artifact_path": artifact.storage_path if artifact else None,
-                    "last_source_url": artifact.source_url if artifact else None,
-                }
-            )
+        estados = estado_das_fontes(session)
         return {
-            "sources": rows,
+            "sources": [_linha_de_fonte(e) for e in estados],
             "needs_credentials": [
                 {"slug": slug, "note": note} for slug, note in NEEDS_CREDENTIALS.items()
             ],
         }
+
+
+@api.get("/api/sources/{slug}/health")
+def source_health(slug: str) -> dict[str, Any]:
+    from obsv.snapshot import estado_das_fontes
+
+    with session_scope(get_engine()) as session:
+        for estado in estado_das_fontes(session):
+            if estado["slug"] == slug:
+                return _linha_de_fonte(estado)
+    raise HTTPException(404, f"fonte {slug!r} nao registrada")
+
+
+# ---------------------------------------------------------- fotografias
+
+# Uma fotografia por vez: SQLite com dois coletores escrevendo em paralelo e
+# `database is locked` na certa, e duas fotografias concorrentes tornariam o
+# diff sem sentido.
+_EM_ANDAMENTO: dict[str, Any] = {"task": None, "snapshot_id": None}
+
+
+class SnapshotRequest(BaseModel):
+    sources: list[str] | None = None
+    endpoints_limit: int = 25
+    initiated_by: str = Field(default="painel")
+
+
+@api.post("/api/snapshots")
+async def snapshot_create(payload: SnapshotRequest) -> dict[str, Any]:
+    """ATUALIZAR FOTOGRAFIA. Devolve na hora; a coleta segue em segundo plano."""
+    import asyncio
+
+    from obsv.snapshot import run_snapshot
+
+    tarefa = _EM_ANDAMENTO.get("task")
+    if tarefa is not None and not tarefa.done():
+        return {
+            "ok": False,
+            "em_andamento": True,
+            "snapshot_id": _EM_ANDAMENTO.get("snapshot_id"),
+            "mensagem": "ja existe uma fotografia em andamento",
+        }
+
+    async def _executa():
+        relatorio = await run_snapshot(
+            settings=get_settings(),
+            only=payload.sources,
+            initiated_by=payload.initiated_by,
+            endpoints_limit=payload.endpoints_limit,
+        )
+        _EM_ANDAMENTO["snapshot_id"] = relatorio.snapshot_id
+        return relatorio
+
+    tarefa = asyncio.create_task(_executa())
+    _EM_ANDAMENTO["task"] = tarefa
+    return {"ok": True, "em_andamento": True, "mensagem": "fotografia iniciada"}
+
+
+@api.get("/api/snapshots")
+def snapshot_list(limit: int = 30) -> dict[str, Any]:
+    from obsv.snapshot import lista_snapshots
+
+    tarefa = _EM_ANDAMENTO.get("task")
+    with session_scope(get_engine()) as session:
+        return {
+            "em_andamento": bool(tarefa is not None and not tarefa.done()),
+            "snapshots": lista_snapshots(session, limit=limit),
+        }
+
+
+@api.get("/api/snapshots/diff")
+def snapshot_diff(de: int, para: int, limit: int = 300) -> dict[str, Any]:
+    """Mudancas gravadas quando `para` foi comparada com `de`."""
+    from obsv.db.models import SnapshotChange
+    from obsv.snapshot import mudancas
+
+    with session_scope(get_engine()) as session:
+        registrado = session.scalar(
+            select(func.count(SnapshotChange.id)).where(
+                SnapshotChange.snapshot_id == para, SnapshotChange.snapshot_from == de
+            )
+        )
+        if not registrado:
+            raise HTTPException(
+                404,
+                f"a fotografia {para} nao foi comparada com a {de}. "
+                "O diff e calculado na publicacao, contra a fotografia anterior.",
+            )
+        return {"de": de, "para": para, "mudancas": mudancas(session, para, limit=limit)}
+
+
+@api.get("/api/snapshots/{snapshot_id}")
+def snapshot_detail(snapshot_id: int) -> dict[str, Any]:
+    from obsv.snapshot import detalhe_snapshot
+
+    with session_scope(get_engine()) as session:
+        detalhe = detalhe_snapshot(session, snapshot_id)
+        if detalhe is None:
+            raise HTTPException(404, f"fotografia {snapshot_id} nao encontrada")
+        return detalhe
+
+
+@api.get("/api/snapshots/{snapshot_id}/status")
+def snapshot_status(snapshot_id: int) -> dict[str, Any]:
+    from obsv.snapshot import detalhe_snapshot
+
+    tarefa = _EM_ANDAMENTO.get("task")
+    with session_scope(get_engine()) as session:
+        detalhe = detalhe_snapshot(session, snapshot_id)
+        if detalhe is None:
+            raise HTTPException(404, f"fotografia {snapshot_id} nao encontrada")
+        return {
+            "id": detalhe["id"],
+            "status": detalhe["status"],
+            "em_andamento": bool(tarefa is not None and not tarefa.done()),
+            "fontes": detalhe["fontes"],
+            "mudancas": detalhe["mudancas"],
+        }
+
+
+@api.get("/api/snapshots/{snapshot_id}/changes")
+def snapshot_changes(
+    snapshot_id: int,
+    severity: str | None = None,
+    entity_type: str | None = None,
+    limit: int = 300,
+) -> list[dict[str, Any]]:
+    from obsv.snapshot import mudancas
+
+    with session_scope(get_engine()) as session:
+        return mudancas(
+            session, snapshot_id, severity=severity, entity_type=entity_type, limit=limit
+        )
+
+
+@api.post("/api/sources/{slug}/collect")
+async def source_collect(slug: str) -> dict[str, Any]:
+    """Coleta uma fonte so - pelo MESMO caminho da fotografia completa."""
+    return await snapshot_create(SnapshotRequest(sources=[slug], initiated_by="painel:fonte"))
 
 
 def _policy_and_pins(session):
