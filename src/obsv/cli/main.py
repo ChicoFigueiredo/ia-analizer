@@ -1275,9 +1275,9 @@ def collect_cmd(
                 f"Disponiveis: {', '.join(sorted(COLLECTORS))} (ou 'all')"
             )
         kwargs = {"settings": settings}
-        if only and slug in {"openrouter", "openrouter-endpoints"}:
+        if only and slug in {"openrouter", "openrouter-endpoints", "huggingface"}:
             kwargs["only_slugs"] = only
-        if slug == "openrouter-endpoints":
+        if slug in {"openrouter-endpoints", "huggingface"}:
             kwargs["limit"] = limit
         with session_scope(engine) as session:
             try:

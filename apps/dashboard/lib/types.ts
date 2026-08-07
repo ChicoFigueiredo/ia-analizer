@@ -377,6 +377,7 @@ export type PerfilModelo = {
   criado_em: string;
   aliases: AliasRow[];
   endpoints: EndpointRow[];
+  repositorios: RepoRow[];
   catalogo: {
     fonte: string;
     slug: string;
@@ -437,6 +438,25 @@ export type EndpointRow = {
   uptime_1d: number | null;
   latencia_ms: number | null;
   throughput_tps: number | null;
+  observado_em: string;
+};
+
+export type RepoRow = {
+  repo_id: string;
+  /** Commit SHA. Nunca `main`: `main` de hoje não é o `main` de ontem. */
+  revision: string;
+  autor: string | null;
+  licenca: string | null;
+  parametros: number | null;
+  downloads: number | null;
+  likes: number | null;
+  pipeline: string | null;
+  biblioteca: string | null;
+  idiomas: string[];
+  base_model: string[];
+  base_model_relation: string | null;
+  gated: boolean | null;
+  atualizado_em: string | null;
   observado_em: string;
 };
 

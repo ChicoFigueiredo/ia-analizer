@@ -219,6 +219,40 @@ def _float(valor) -> float | None:
         return None
 
 
+def repositorios_do_release(session: Session, release_id: int) -> list[dict]:
+    """Repositorios de pesos abertos ligados a este modelo, por commit."""
+    from obsv.db.models import RepoSnapshot
+
+    mais_recente: dict[str, RepoSnapshot] = {}
+    for linha in session.scalars(
+        select(RepoSnapshot)
+        .where(RepoSnapshot.model_release_id == release_id)
+        .order_by(RepoSnapshot.observed_at)
+    ):
+        mais_recente[linha.repo_id] = linha
+
+    return [
+        {
+            "repo_id": linha.repo_id,
+            "revision": linha.revision,
+            "autor": linha.author,
+            "licenca": linha.license,
+            "parametros": linha.parameter_count,
+            "downloads": linha.downloads,
+            "likes": linha.likes,
+            "pipeline": linha.pipeline_tag,
+            "biblioteca": linha.library,
+            "idiomas": linha.languages_json or [],
+            "base_model": linha.base_model_json or [],
+            "base_model_relation": linha.base_model_relation,
+            "gated": linha.gated,
+            "atualizado_em": linha.last_modified,
+            "observado_em": linha.observed_at,
+        }
+        for linha in mais_recente.values()
+    ]
+
+
 def perfil_do_modelo(session: Session, release_id: int) -> dict | None:
     release = session.get(ModelRelease, release_id)
     if release is None:
@@ -296,6 +330,7 @@ def perfil_do_modelo(session: Session, release_id: int) -> dict | None:
         "criado_em": release.created_at,
         "aliases": alias_de_release(session, release_id),
         "endpoints": endpoints_do_release(session, release_id),
+        "repositorios": repositorios_do_release(session, release_id),
         "catalogo": [
             {
                 "fonte": s.source,

@@ -15,6 +15,7 @@ from obsv.identity.queries import (
     fila_de_revisao,
     lista_modelos,
     perfil_do_modelo,
+    repositorios_do_release,
 )
 from obsv.identity.registry import (
     canonical_key,
@@ -56,6 +57,7 @@ __all__ = [
     "parse_alias",
     "perfil_do_modelo",
     "propose",
+    "repositorios_do_release",
     "register_structured",
     "resolve_alias",
 ]

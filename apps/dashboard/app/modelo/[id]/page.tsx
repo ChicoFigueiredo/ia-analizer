@@ -384,6 +384,61 @@ export default function PerfilDoModelo({ params }: { params: Promise<{ id: strin
         )}
       </Card>
 
+      {dados.repositorios.length > 0 ? (
+        <Card
+          title="Pesos abertos"
+          subtitle="Repositórios no Hugging Face. Cada fotografia guarda o commit — `main` de hoje não é o `main` de ontem."
+        >
+          <Scroll>
+            <table className="tnum w-full text-sm">
+              <thead>
+                <tr>
+                  <th className={TH}>repositório</th>
+                  <th className={TH}>commit</th>
+                  <th className={TH}>licença</th>
+                  <th className={`${TH} text-right`}>parâmetros</th>
+                  <th className={`${TH} text-right`}>downloads</th>
+                  <th className={TH}>idiomas</th>
+                  <th className={TH}>linhagem</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dados.repositorios.map((r) => (
+                  <tr key={r.repo_id}>
+                    <td className={TD}>
+                      <a
+                        href={`https://huggingface.co/${r.repo_id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-[family-name:var(--font-mono)] text-xs underline"
+                      >
+                        {r.repo_id}
+                      </a>
+                    </td>
+                    <td className={`${TD} font-[family-name:var(--font-mono)] text-xs`}>
+                      {r.revision.slice(0, 10)}
+                    </td>
+                    <td className={TD}>{r.licenca ?? "—"}</td>
+                    <td className={`${TD} text-right`}>
+                      {r.parametros ? `${(r.parametros / 1e9).toFixed(1)} B` : "—"}
+                    </td>
+                    <td className={`${TD} text-right`}>
+                      {r.downloads ? INT.format(r.downloads) : "—"}
+                    </td>
+                    <td className={`${TD} text-xs`}>{r.idiomas.join(", ") || "—"}</td>
+                    <td className={`${TD} text-xs`}>
+                      {r.base_model.length
+                        ? `${r.base_model_relation ?? "deriva de"}: ${r.base_model.join(", ")}`
+                        : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Scroll>
+        </Card>
+      ) : null}
+
       <Precos releaseId={releaseId} />
 
       <Card

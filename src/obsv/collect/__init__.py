@@ -18,6 +18,8 @@ from sqlalchemy.orm import Session
 from obsv.collect.base import CollectReport, SourceSpec, normalize_ref
 from obsv.collect.deepswe import SPEC as DEEPSWE_SPEC
 from obsv.collect.deepswe import collect_deepswe
+from obsv.collect.huggingface import SPEC as HUGGINGFACE_SPEC
+from obsv.collect.huggingface import collect_huggingface
 from obsv.collect.imagerouter import SPEC as IMAGEROUTER_SPEC
 from obsv.collect.imagerouter import collect_imagerouter
 from obsv.collect.openrouter import SPEC as OPENROUTER_SPEC
@@ -30,6 +32,11 @@ COLLECTORS: dict[str, tuple[SourceSpec, Collector, str]] = {
     "openrouter": (OPENROUTER_SPEC, collect_openrouter, "catálogo e preços de texto"),
     "deepswe": (DEEPSWE_SPEC, collect_deepswe, "benchmark de código agêntico"),
     "imagerouter": (IMAGEROUTER_SPEC, collect_imagerouter, "catálogo de imagem e vídeo"),
+    "huggingface": (
+        HUGGINGFACE_SPEC,
+        collect_huggingface,
+        "pesos abertos: licença, parâmetros, linhagem e commit SHA",
+    ),
     "openrouter-endpoints": (
         OPENROUTER_SPEC,
         collect_openrouter_endpoints,
@@ -69,19 +76,6 @@ PENDING_SOURCES: tuple[SourceSpec, ...] = (
         cadence_seconds=86_400,
         rate_limit_note="30–120 req/min conforme o endpoint.",
         notes="Agregador de benchmarks, categoria Language. HTTP 401 sem chave.",
-    ),
-    SourceSpec(
-        slug="huggingface",
-        name="Hugging Face Hub",
-        source_type="api_oficial",
-        base_url="https://huggingface.co/api",
-        terms_url="https://huggingface.co/docs/hub/api",
-        attribution_required=False,
-        access_method="api_oficial",
-        requires_auth=False,
-        auth_env_var="HF_TOKEN",
-        cadence_seconds=86_400,
-        notes="Pesos abertos, licença, lineage, commit SHA. Coletor ainda não implementado.",
     ),
     SourceSpec(
         slug="fal",

@@ -1014,6 +1014,53 @@ class EndpointPerformanceSnapshot(Base):
     )
 
 
+class RepoSnapshot(Base):
+    """Fotografia de um repositorio de pesos abertos (Hugging Face).
+
+    `revision` guarda o commit SHA. A especificacao e explicita: nunca usar
+    apenas `main` como referencia historica - `main` de hoje nao e o `main` de
+    ontem, e um numero atribuido ao commit errado e um numero errado.
+    """
+
+    __tablename__ = "repo_snapshot"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("external_source.id"), nullable=False)
+    source_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("source_artifact.id"))
+    snapshot_id: Mapped[int | None] = mapped_column(ForeignKey("snapshot_run.id"))
+    model_release_id: Mapped[int | None] = mapped_column(ForeignKey("model_release.id"))
+
+    repo_id: Mapped[str] = mapped_column(String(240), nullable=False)
+    revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    author: Mapped[str | None] = mapped_column(String(160))
+    created_at_source: Mapped[str | None] = mapped_column(String(40))
+    last_modified: Mapped[str | None] = mapped_column(String(40))
+
+    downloads: Mapped[int | None] = mapped_column(Integer)
+    likes: Mapped[int | None] = mapped_column(Integer)
+    pipeline_tag: Mapped[str | None] = mapped_column(String(80))
+    library: Mapped[str | None] = mapped_column(String(80))
+    license: Mapped[str | None] = mapped_column(String(120))
+    gated: Mapped[bool | None] = mapped_column(Boolean)
+    private: Mapped[bool | None] = mapped_column(Boolean)
+
+    parameter_count: Mapped[int | None] = mapped_column(Integer)
+    languages_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    datasets_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    tags_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    dtypes_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    base_model_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    base_model_relation: Mapped[str | None] = mapped_column(String(40))
+    card_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    observed_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("repo_id", "revision", "observed_at", name="uq_repo_obs"),
+        Index("ix_repo_release", "model_release_id", "observed_at"),
+        Index("ix_repo_id", "repo_id"),
+    )
+
+
 class PriceSnapshot(Base):
     """Uma leitura de preco: quem cobra, por qual modelo, quando.
 

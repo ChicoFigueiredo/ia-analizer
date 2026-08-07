@@ -1,0 +1,15 @@
+# Repositórios e recursos monitorados por fonte.
+#
+# O Hugging Face tem mais de um milhão de repositórios: varrer tudo não é
+# coleta, é ruído. Esta lista é explícita e versionada em git — quem entra e
+# quem sai fica no `git log`, como a política de catálogo.
+version: 1
+
+huggingface:
+  repos:
+    # Pesos abertos que aparecem no catálogo do gateway
+    - deepseek-ai/DeepSeek-V3
+    - Qwen/Qwen3-235B-A22B
+    - deepseek-ai/DeepSeek-R1-Distill-Llama-70B
+    # Português brasileiro — relevante para o EduLingo
+    - maritaca-ai/sabia-7b
