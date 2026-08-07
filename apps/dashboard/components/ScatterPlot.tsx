@@ -71,11 +71,26 @@ export function ScatterPlot({
 }) {
   const [active, setActive] = useState<number | null>(null);
 
-  const { placed, xTicks, yTicks } = useMemo(() => {
+  // Zero nao existe em escala log. Em vez de empurrar esses pontos para o
+  // minimo - o que esticaria o eixo por doze decadas por causa deles -, eles
+  // saem da vista e sao contados embaixo.
+  const foraDaEscala = logScale ? points.filter((p) => p.x <= 0).length : 0;
+  const visiveis = useMemo(
+    () => (logScale ? points.filter((p) => p.x > 0) : points),
+    [points, logScale],
+  );
+
+  const { placed, xTicks, yTicks, xAt } = useMemo(() => {
+    const points = visiveis;
     if (points.length === 0) {
-      return { placed: [], xTicks: [] as number[], yTicks: [] as number[] };
+      return {
+        placed: [],
+        xTicks: [] as number[],
+        yTicks: [] as number[],
+        xAt: () => PAD.left,
+      };
     }
-    const tx = (v: number) => (logScale ? Math.log10(Math.max(v, 1e-12)) : v);
+    const tx = (v: number) => (logScale ? Math.log10(v) : v);
     const raw = points.map((p) => tx(p.x));
     let lo = Math.min(...raw);
     let hi = Math.max(...raw);
@@ -84,12 +99,26 @@ export function ScatterPlot({
       lo -= bump;
       hi += bump;
     }
-    const pad = (hi - lo) * 0.12;
-    lo -= pad;
-    hi += pad;
-    // Custo negativo nao existe: em escala linear o respiro nunca atravessa o
-    // zero, senao o eixo passa a anunciar um valor impossivel.
-    if (!logScale) lo = Math.max(lo, 0);
+    let ticksX: number[];
+    if (logScale) {
+      // Eixo log so e legivel com ticks por decada. Espacar uniformemente no
+      // log produz numeros arbitrarios ($0.00, $0.00, $0.01, $7537) que nao
+      // ajudam ninguem a se localizar.
+      lo = Math.floor(lo);
+      hi = Math.ceil(hi);
+      const decadas = hi - lo;
+      const passo = Math.max(1, Math.ceil(decadas / 5));
+      ticksX = [];
+      for (let e = lo; e <= hi; e += passo) ticksX.push(Math.pow(10, e));
+    } else {
+      const pad = (hi - lo) * 0.12;
+      lo -= pad;
+      hi += pad;
+      // Custo negativo nao existe: o respiro nunca atravessa o zero, senao o
+      // eixo passa a anunciar um valor impossivel.
+      lo = Math.max(lo, 0);
+      ticksX = [0, 1 / 3, 2 / 3, 1].map((f) => lo + f * (hi - lo));
+    }
 
     const [yLo, yHi] = yDomain;
     const xOf = (v: number) => PAD.left + ((tx(v) - lo) / (hi - lo)) * PLOT_W;
@@ -97,13 +126,11 @@ export function ScatterPlot({
 
     return {
       placed: points.map((p) => ({ ...p, cx: xOf(p.x), cy: yOf(p.y) })),
-      xTicks: [0, 1 / 3, 2 / 3, 1].map((f) => {
-        const value = lo + f * (hi - lo);
-        return logScale ? Math.pow(10, value) : value;
-      }),
+      xAt: xOf,
+      xTicks: ticksX,
       yTicks: [0, 0.25, 0.5, 0.75, 1].map((f) => yLo + f * (yHi - yLo)),
     };
-  }, [points, logScale, yDomain]);
+  }, [visiveis, logScale, yDomain]);
 
   const connectors = useMemo(() => {
     const groups = new Map<string, typeof placed>();
@@ -123,7 +150,7 @@ export function ScatterPlot({
       );
   }, [placed]);
 
-  if (points.length === 0) return <Empty>{empty}</Empty>;
+  if (visiveis.length === 0) return <Empty>{empty}</Empty>;
 
   const activePoint = active === null ? null : placed[active];
 
@@ -190,7 +217,7 @@ export function ScatterPlot({
         {xTicks.map((value, i) => (
           <text
             key={i}
-            x={PAD.left + (i / (xTicks.length - 1)) * PLOT_W}
+            x={xAt(value)}
             y={H - PAD.bottom + 22}
             textAnchor={i === 0 ? "start" : i === xTicks.length - 1 ? "end" : "middle"}
             fill="var(--text-muted)"
@@ -285,6 +312,11 @@ export function ScatterPlot({
           </svg>
           {mutedLabel}
         </span>
+        {foraDaEscala > 0 ? (
+          <span className="text-[var(--text-muted)]">
+            {foraDaEscala} ponto(s) com valor zero ficam fora da escala log
+          </span>
+        ) : null}
         {connectors.length > 0 ? (
           <span className="flex items-center gap-2">
             <svg width="20" height="14" aria-hidden>

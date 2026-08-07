@@ -11,14 +11,12 @@ type Filters = {
   /** Execucao selecionada; cai na mais recente quando a URL nao diz nada. */
   runId: number | null;
   profile: string;
-  logScale: boolean;
   /** Estado da consulta de execucoes, para as telas nao confundirem "sem
    *  dado" com "API fora do ar". */
   runsStatus: "pending" | "error" | "success";
   apiOffline: boolean;
   setRunId: (id: number) => void;
   setProfile: (slug: string) => void;
-  setLogScale: (on: boolean) => void;
 };
 
 const FiltersContext = createContext<Filters | null>(null);
@@ -32,7 +30,6 @@ export function useFilters(): Filters {
 function FiltersProvider({ children }: { children: ReactNode }) {
   const runParam = useParam("run");
   const profile = useParam("perfil");
-  const logScale = useParam("log") === "1";
   const runs = useQuery({ queryKey: keys.runs, queryFn: api.runs });
 
   // Derivado, nunca sincronizado por efeito: sem run na URL, usa a mais recente.
@@ -44,14 +41,12 @@ function FiltersProvider({ children }: { children: ReactNode }) {
     () => ({
       runId,
       profile,
-      logScale,
       runsStatus: runs.status,
       apiOffline,
       setRunId: (id) => writeParam("run", String(id)),
       setProfile: (slug) => writeParam("perfil", slug),
-      setLogScale: (on) => writeParam("log", on ? "1" : ""),
     }),
-    [runId, profile, logScale, runs.status, apiOffline],
+    [runId, profile, runs.status, apiOffline],
   );
 
   return <FiltersContext.Provider value={value}>{children}</FiltersContext.Provider>;

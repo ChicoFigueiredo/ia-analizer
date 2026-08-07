@@ -4,21 +4,48 @@ export function Card({
   title,
   subtitle,
   children,
+  controls,
   className = "",
 }: {
   title?: string;
   subtitle?: ReactNode;
   children: ReactNode;
+  /** Controles de VISUALIZACAO deste grafico (escala, metrica) - nunca filtros
+   *  de dado, que moram na barra unica do topo. */
+  controls?: ReactNode;
   className?: string;
 }) {
   return (
     <section className={`card p-5 ${className}`}>
-      {title ? <h2 className="eyebrow mb-1">{title}</h2> : null}
+      {title || controls ? (
+        <div className="mb-1 flex flex-wrap items-start justify-between gap-3">
+          {title ? <h2 className="eyebrow">{title}</h2> : <span />}
+          {controls ? <div className="flex flex-wrap items-center gap-3">{controls}</div> : null}
+        </div>
+      ) : null}
       {subtitle ? (
         <p className="mb-4 text-xs text-[var(--text-secondary)]">{subtitle}</p>
       ) : null}
       {children}
     </section>
+  );
+}
+
+/** Alternador de escala do eixo de custo, por grafico. */
+export function LogToggle({
+  value,
+  onChange,
+  label = "escala log no custo",
+}: {
+  value: boolean;
+  onChange: (on: boolean) => void;
+  label?: string;
+}) {
+  return (
+    <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
   );
 }
 

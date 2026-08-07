@@ -1,6 +1,6 @@
 "use client";
 
-import { money, num, percent, shortHash } from "@/lib/format";
+import { money, moneyAuto, num, percent, shortHash } from "@/lib/format";
 import type { LeaderboardEntry } from "@/lib/types";
 import { ScatterPlot, type ScatterPoint } from "./ScatterPlot";
 import { Empty } from "./ui";
@@ -48,7 +48,7 @@ export function ScatterQualityCost({
     <ScatterPlot
       points={points}
       logScale={logScale}
-      formatX={(v) => money(v)}
+      formatX={moneyAuto}
       formatY={(v) => v.toFixed(2)}
       xAxisLabel="custo médio por resposta →"
       yAxisLabel="↑ melhor qualidade"

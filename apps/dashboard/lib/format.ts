@@ -62,3 +62,19 @@ export function stdevByUnit(value: number, unit: string | null | undefined): str
   if (unit && unit.endsWith("tokens")) return `±${INT.format(value)}`;
   return `±${value.toFixed(2)}`;
 }
+
+/**
+ * Dinheiro em eixo que cruza ordens de grandeza.
+ *
+ * Casas fixas colapsam a ponta baixa: com o domínio indo de $0,01 a $150, duas
+ * casas transformam os três primeiros ticks em "$0.00".
+ */
+export function moneyAuto(value: number): string {
+  const abs = Math.abs(value);
+  if (abs === 0) return "$0";
+  if (abs >= 100) return `$${value.toFixed(0)}`;
+  if (abs >= 1) return `$${value.toFixed(2)}`;
+  if (abs >= 0.01) return `$${value.toFixed(3)}`;
+  if (abs >= 0.0001) return `$${value.toFixed(5)}`;
+  return `$${value.toExponential(1)}`;
+}

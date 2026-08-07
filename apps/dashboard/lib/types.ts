@@ -184,12 +184,70 @@ export type CatalogModel = {
   modalities: { input?: string[] | null; output?: string[] | null; provider?: string | null };
   supported_parameters: string[];
   observed_at: string;
+  /** Decisão da política de catálogo — e quem a tomou. */
+  incluido: boolean;
+  motivo: string;
+  origem: "politica" | "marcacao" | "padrao";
+  marcacao: "fixado" | "oculto" | null;
+};
+
+export type CatalogPolicyInfo = {
+  existe: boolean;
+  erro: string | null;
+  version: number | null;
+  descricao: string | null;
+  sha256: string | null;
+  regras_incluir: number;
+  regras_excluir: number;
+  monitorados: string[];
+  caminho: string;
 };
 
 export type CatalogResponse = {
   total: number;
+  incluidos: number;
+  policy: CatalogPolicyInfo;
   sources: { source: string; models: number; observed_at: string }[];
   models: CatalogModel[];
+};
+
+export type MatrixCell = { target: string; case: string; value: number; n: number };
+
+export type MatrixResponse = {
+  run_id: number;
+  metric: string | null;
+  metrics_available: string[];
+  scale_min: number | null;
+  scale_max: number | null;
+  higher_is_better: boolean;
+  targets: string[];
+  cases: string[];
+  cells: MatrixCell[];
+};
+
+export type CompareModel = CatalogModel & { motivo: string; incluido: boolean };
+
+export type CompareResponse = {
+  models: CompareModel[];
+  external: {
+    slug: string;
+    benchmark: string;
+    benchmark_name: string;
+    version: string;
+    metric: string;
+    value: number;
+    reasoning_effort: string | null;
+    cost_usd_mean: number | null;
+    source_model_ref: string;
+  }[];
+  own: {
+    slug: string;
+    run_id: number;
+    suite: string;
+    suite_version: number;
+    target: string;
+    config_hash: string;
+  }[];
 };
 
 export type PriceChangeRow = {

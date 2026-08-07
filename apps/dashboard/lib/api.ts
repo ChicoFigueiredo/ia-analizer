@@ -4,6 +4,8 @@ import type {
   BenchmarkDetail,
   BenchmarkRow,
   CatalogResponse,
+  CompareResponse,
+  MatrixResponse,
   Health,
   Leaderboard,
   PriceChangeRow,
@@ -62,13 +64,29 @@ export const api = {
   attempt: (attemptId: number) => get<AttemptDetail>(`/api/attempts/${attemptId}`),
   review: (runId: number) => get<ReviewTask[]>(`/api/runs/${runId}/review`),
   sources: () => get<SourcesResponse>("/api/sources"),
-  catalog: (params: { source?: string; search?: string } = {}) => {
+  catalog: (params: { source?: string; search?: string; incluidos?: boolean } = {}) => {
     const query = new URLSearchParams();
     if (params.source) query.set("source", params.source);
     if (params.search) query.set("search", params.search);
+    if (params.incluidos) query.set("incluidos", "true");
     const suffix = query.toString();
     return get<CatalogResponse>(`/api/catalog${suffix ? `?${suffix}` : ""}`);
   },
+  pin: async (body: { source: string; slug: string; state: "fixado" | "oculto" | null }) => {
+    const res = await fetch("/api/catalog/pin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new ApiError((await res.text()).slice(0, 300), { status: res.status });
+    return res.json() as Promise<{ ok: boolean; state: string | null }>;
+  },
+  matrix: (runId: number, metric?: string) =>
+    get<MatrixResponse>(
+      `/api/runs/${runId}/matrix${metric ? `?metric=${encodeURIComponent(metric)}` : ""}`,
+    ),
+  compare: (slugs: string[]) =>
+    get<CompareResponse>(`/api/compare?slugs=${encodeURIComponent(slugs.join(","))}`),
   priceChanges: () => get<PriceChangeRow[]>("/api/catalog/prices"),
   benchmarks: () => get<BenchmarkRow[]>("/api/benchmarks"),
   benchmark: (slug: string, metric: string) =>
@@ -93,7 +111,10 @@ export const keys = {
   attempt: (id: number) => ["attempt", id] as const,
   review: (runId: number) => ["review", runId] as const,
   sources: ["sources"] as const,
-  catalog: (source: string, search: string) => ["catalog", source, search] as const,
+  catalog: (source: string, search: string, incluidos: boolean) =>
+    ["catalog", source, search, incluidos] as const,
+  matrix: (runId: number, metric: string) => ["matrix", runId, metric] as const,
+  compare: (slugs: string[]) => ["compare", slugs.join(",")] as const,
   priceChanges: ["price-changes"] as const,
   benchmarks: ["benchmarks"] as const,
   benchmark: (slug: string, metric: string) => ["benchmark", slug, metric] as const,

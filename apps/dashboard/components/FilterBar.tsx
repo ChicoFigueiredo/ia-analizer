@@ -6,8 +6,7 @@ import { useFilters } from "@/app/providers";
 import { api, keys } from "@/lib/api";
 
 export function FilterBar() {
-  const { runId, profile, logScale, apiOffline, setRunId, setProfile, setLogScale } =
-    useFilters();
+  const { runId, profile, apiOffline, setRunId, setProfile } = useFilters();
 
   const runs = useQuery({ queryKey: keys.runs, queryFn: api.runs });
   const profiles = useQuery({ queryKey: keys.profiles, queryFn: api.profiles });
@@ -52,15 +51,6 @@ export function FilterBar() {
             </option>
           ))}
         </select>
-      </label>
-
-      <label className="flex items-center gap-2 text-[var(--text-secondary)]">
-        <input
-          type="checkbox"
-          checked={logScale}
-          onChange={(e) => setLogScale(e.target.checked)}
-        />
-        custo em escala log
       </label>
 
       {health.data ? (

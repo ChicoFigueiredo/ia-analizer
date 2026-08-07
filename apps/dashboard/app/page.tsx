@@ -1,19 +1,29 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { useFilters } from "@/app/providers";
 import { DimensionsTable, LeaderboardTable } from "@/components/LeaderboardTables";
 import { ScatterQualityCost } from "@/components/ScatterQualityCost";
-import { Card, Empty, Mono, Warning } from "@/components/ui";
+import { HeatLegend, Heatmap } from "@/components/Heatmap";
+import { Card, Empty, LogToggle, Mono, Warning } from "@/components/ui";
 import { api, keys } from "@/lib/api";
 
 export default function LeaderboardPage() {
-  const { runId, profile, logScale, runsStatus, apiOffline } = useFilters();
+  const { runId, profile, runsStatus, apiOffline } = useFilters();
+  const [logScale, setLogScale] = useState(false);
+  const [metricaMapa, setMetricaMapa] = useState<string | undefined>(undefined);
 
   const board = useQuery({
     queryKey: keys.leaderboard(runId ?? 0, profile),
     queryFn: () => api.leaderboard(runId as number, profile || undefined),
+    enabled: runId !== null,
+  });
+
+  const matrix = useQuery({
+    queryKey: keys.matrix(runId ?? 0, metricaMapa ?? ""),
+    queryFn: () => api.matrix(runId as number, metricaMapa),
     enabled: runId !== null,
   });
 
@@ -67,6 +77,7 @@ export default function LeaderboardPage() {
 
       <Card
         title="Qualidade × custo"
+        controls={<LogToggle value={logScale} onChange={setLogScale} />}
         subtitle={
           <>
             Custo cresce para a direita e qualidade para cima, então a melhor região é o
@@ -110,6 +121,50 @@ export default function LeaderboardPage() {
       >
         <DimensionsTable board={data} />
       </Card>
+
+      {matrix.data?.metric ? (
+        <Card
+          title="Mapa: métrica × caso"
+          controls={
+            <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+              métrica
+              <select
+                className="field"
+                value={matrix.data.metric}
+                onChange={(e) => setMetricaMapa(e.target.value)}
+              >
+                {matrix.data.metrics_available.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
+          }
+          subtitle="Média por caso, entre as repetições. É aqui que aparece qual caso derruba qual alvo — o ranking sozinho esconde isso."
+        >
+          <Heatmap
+            rows={matrix.data.targets}
+            cols={matrix.data.cases}
+            cells={matrix.data.cells.map((c) => ({
+              row: c.target,
+              col: c.case,
+              value: c.value,
+              n: c.n,
+            }))}
+            min={matrix.data.scale_min ?? Math.min(...matrix.data.cells.map((c) => c.value), 0)}
+            max={matrix.data.scale_max ?? Math.max(...matrix.data.cells.map((c) => c.value), 1)}
+            higherIsBetter={matrix.data.higher_is_better}
+            format={(v) => v.toFixed(2)}
+            empty="Nenhuma medição para esta métrica."
+          />
+          <HeatLegend
+            min={matrix.data.scale_min ?? Math.min(...matrix.data.cells.map((c) => c.value), 0)}
+            max={matrix.data.scale_max ?? Math.max(...matrix.data.cells.map((c) => c.value), 1)}
+            higherIsBetter={matrix.data.higher_is_better}
+          />
+        </Card>
+      ) : null}
 
       <Card title="Procedência">
         <p className="text-xs text-[var(--text-secondary)]">

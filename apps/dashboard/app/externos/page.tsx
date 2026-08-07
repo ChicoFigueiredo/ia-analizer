@@ -5,9 +5,10 @@ import { useState } from "react";
 
 import { useFilters } from "@/app/providers";
 import { ScatterPlot, markPareto, type ScatterPoint } from "@/components/ScatterPlot";
-import { Card, Empty, Mono, Scroll, Tag } from "@/components/ui";
+import { BarList, type Bar } from "@/components/BarList";
+import { Card, Empty, LogToggle, Mono, Scroll, Tag } from "@/components/ui";
 import { api, keys } from "@/lib/api";
-import { num } from "@/lib/format";
+import { moneyAuto, num } from "@/lib/format";
 
 const TH = "px-3 py-2 text-left text-xs font-semibold text-[var(--text-muted)] whitespace-nowrap";
 const TD = "px-3 py-2 border-t border-[var(--border)] whitespace-nowrap";
@@ -16,7 +17,8 @@ const usd = (v: number | null | undefined, d = 2) =>
   v === null || v === undefined ? "—" : `$${v.toFixed(d)}`;
 
 export default function ExternalBenchmarksPage() {
-  const { logScale, apiOffline } = useFilters();
+  const { apiOffline } = useFilters();
+  const [logScale, setLogScale] = useState(false);
   const [slug, setSlug] = useState<string | null>(null);
   const [metric, setMetric] = useState("pass_at_1");
 
@@ -78,6 +80,27 @@ export default function ExternalBenchmarksPage() {
       { label: "passos", value: o.agent_steps_mean ? o.agent_steps_mean.toFixed(0) : "—" },
     ],
   }));
+
+  // Custo por sucesso só faz sentido quando a métrica é uma taxa: dividir custo
+  // por um score numa escala arbitrária produziria um número sem unidade.
+  const ehTaxa = observations.every((o) => o.unit === "ratio" || o.unit === null);
+  const custoPorSucesso: Bar[] = ehTaxa
+    ? withCost
+        .filter((o) => o.value > 0)
+        .map((o) => {
+          const valor = (o.cost_usd_mean as number) / o.value;
+          return {
+            key: o.config_label ?? o.source_model_ref,
+            label: o.source_model_ref,
+            sub: o.reasoning_effort ? `esforço ${o.reasoning_effort}` : undefined,
+            value: valor,
+            display: `$${valor.toFixed(2)}`,
+            highlight: false,
+          };
+        })
+        .sort((a, b) => a.value - b.value)
+        .map((bar, i) => ({ ...bar, highlight: i < 5 }))
+    : [];
 
   return (
     <div className="grid gap-6">
@@ -142,6 +165,7 @@ export default function ExternalBenchmarksPage() {
         <>
           <Card
             title={`${data.metric} × custo`}
+            controls={<LogToggle value={logScale} onChange={setLogScale} />}
             subtitle={
               <>
                 Cada ponto é uma <strong>configuração</strong> — modelo + harness + esforço
@@ -155,7 +179,7 @@ export default function ExternalBenchmarksPage() {
               points={points}
               logScale={logScale}
               yDomain={[0, 1]}
-              formatX={(v) => usd(v)}
+              formatX={moneyAuto}
               formatY={(v) => v.toFixed(2)}
               xAxisLabel="custo médio por tarefa →"
               yAxisLabel={`↑ ${data.metric}`}
@@ -163,6 +187,20 @@ export default function ExternalBenchmarksPage() {
               empty="Esta métrica não tem custo associado para desenhar."
             />
           </Card>
+
+          {custoPorSucesso.length ? (
+            <Card
+              title="Custo por tarefa resolvida"
+              subtitle={
+                <>
+                  <Mono>custo médio ÷ {data.metric}</Mono> — o que cada acerto custa de fato.
+                  Difere do custo médio: barato que erra muito sai caro. Menor é melhor.
+                </>
+              }
+            >
+              <BarList bars={custoPorSucesso} />
+            </Card>
+          ) : null}
 
           <Card
             title="Resultados"
