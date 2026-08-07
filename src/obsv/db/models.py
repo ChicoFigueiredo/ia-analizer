@@ -516,3 +516,23 @@ class BenchmarkObservation(Base):
         Index("ix_observation_version", "benchmark_version_id", "metric_name"),
         Index("ix_observation_ref", "normalized_ref"),
     )
+
+
+class CatalogPin(Base):
+    """Marcacao manual de um modelo do catalogo.
+
+    Fica subordinada a politica em YAML e sempre aparece como "marcacao" na
+    explicacao da decisao - para que uma escolha feita num clique nunca se
+    disfarce de criterio.
+    """
+
+    __tablename__ = "catalog_pin"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(60), nullable=False)
+    model_slug: Mapped[str] = mapped_column(String(200), nullable=False)
+    state: Mapped[str] = mapped_column(String(20), nullable=False)  # fixado | oculto
+    note: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    __table_args__ = (UniqueConstraint("source", "model_slug", name="uq_catalog_pin"),)

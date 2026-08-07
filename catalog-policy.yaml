@@ -1,0 +1,43 @@
+# Politica de catalogo — o que aparece nas telas e no comparador.
+#
+# Nada aqui apaga dado: a coleta continua guardando os 712 modelos. Isto decide
+# só o que é MOSTRADO, e o painel sempre diz qual regra decidiu cada caso.
+#
+# Precedencia:
+#   1. oculto na UI                      -> fora, sempre
+#   2. fixado na UI, ou em `monitorados` -> dentro, ignorando as regras
+#   3. bate em `excluir`                 -> fora
+#   4. existe `incluir`                  -> dentro só se bater em alguma
+#   5. sem regra                         -> dentro
+#
+# Como vem: sem nenhuma regra ativa, então tudo entra. Descomente o que fizer
+# sentido para você — e incremente `version` quando mudar, para o histórico do
+# git contar a intenção.
+
+version: 1
+descricao: Sem filtro ativo. Todos os modelos coletados aparecem.
+
+incluir: []
+  # - nome: modelos de texto até US$ 5/M na entrada
+  #   fonte: openrouter
+  #   modalidade_saida: [text]
+  #   preco_entrada_max_por_milhao: 5.00
+  #
+  # - nome: fabricantes que eu acompanho
+  #   autor: [anthropic, google, deepseek, openai]
+  #
+  # - nome: geração de imagem
+  #   fonte: imagerouter
+  #   modalidade_saida: [image]
+
+excluir: []
+  # - nome: variantes de teste e gratuitas
+  #   slug_contem: ['-preview', ':free', '-beta']
+  #
+  # - nome: contexto pequeno demais para as minhas suites
+  #   contexto_max: 8000
+
+# Sempre entram, mesmo que as regras acima digam o contrário.
+monitorados: []
+  # - anthropic/claude-opus-5
+  # - deepseek/deepseek-v4-flash-0731
