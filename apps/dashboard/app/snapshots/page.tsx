@@ -11,12 +11,15 @@ import type { SnapshotFonte, SnapshotResumo } from "@/lib/types";
 const TH = "px-3 py-2 text-left text-xs font-semibold text-[var(--text-muted)] whitespace-nowrap";
 const TD = "px-3 py-2 border-t border-[var(--border)] align-top";
 
-const COR_STATUS: Record<string, string> = {
-  completed: "var(--status-good)",
-  partial: "var(--status-warning)",
-  failed: "var(--status-critical)",
-  running: "var(--text-secondary)",
-  queued: "var(--text-muted)",
+/** Estado sempre com ícone + rótulo: cor sozinha não é informação acessível. */
+const ESTADO: Record<string, { icone: string; cor: string }> = {
+  completed: { icone: "✓", cor: "var(--status-good)" },
+  ok: { icone: "✓", cor: "var(--status-good)" },
+  partial: { icone: "◐", cor: "var(--status-warning)" },
+  skipped: { icone: "–", cor: "var(--text-muted)" },
+  failed: { icone: "✕", cor: "var(--status-critical)" },
+  running: { icone: "…", cor: "var(--text-secondary)" },
+  queued: { icone: "·", cor: "var(--text-muted)" },
 };
 
 const COR_SEVERIDADE: Record<string, string> = {
@@ -25,14 +28,10 @@ const COR_SEVERIDADE: Record<string, string> = {
   info: "var(--text-muted)",
 };
 
-/** Estado sempre com rótulo, nunca só cor. */
 function Estado({ valor }: { valor: string }) {
-  const icone = valor === "completed" ? "✓" : valor === "failed" ? "✕" : valor === "partial" ? "◐" : "…";
+  const { icone, cor } = ESTADO[valor] ?? { icone: "·", cor: "var(--text-primary)" };
   return (
-    <span
-      className="inline-flex items-center gap-1 text-sm"
-      style={{ color: COR_STATUS[valor] ?? "var(--text-primary)" }}
-    >
+    <span className="inline-flex items-center gap-1 text-sm" style={{ color: cor }}>
       <span aria-hidden>{icone}</span>
       {valor}
     </span>
@@ -180,7 +179,8 @@ export default function SnapshotsPage() {
           title={`Fotografia ${detalhe.data.id}`}
           subtitle={
             <>
-              {detalhe.data.artefatos} artefatos brutos guardados com sha256 ·{" "}
+              {detalhe.data.artefatos} artefatos <strong>novos</strong> guardados com sha256
+              (conteúdo idêntico não vira artefato novo) ·{" "}
               {detalhe.data.published_at
                 ? `publicada em ${detalhe.data.published_at.slice(0, 19)}`
                 : "não publicada"}
