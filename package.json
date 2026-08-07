@@ -22,6 +22,7 @@
     "benchmarks": "bash scripts/obsv.sh benchmarks",
     "catalog:sync": "bash scripts/obsv.sh collect openrouter",
     "catalog:list": "bash scripts/obsv.sh catalog list",
+    "catalog:policy": "bash scripts/obsv.sh catalog policy",
     "catalog:prices": "bash scripts/obsv.sh catalog prices",
 
     "suite:validate": "bash scripts/obsv.sh suite validate",

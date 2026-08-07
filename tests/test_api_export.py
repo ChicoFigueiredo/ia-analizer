@@ -177,3 +177,99 @@ def test_api_benchmark_inexistente_da_404(engine, settings):
     from obsv.api.app import api
 
     assert TestClient(api).get("/api/benchmarks/nao-existe").status_code == 404
+
+
+@respx.mock
+async def test_api_catalogo_aplica_politica_e_marcacao(engine, settings, monkeypatch, tmp_path):
+    """A tela precisa saber o que entra, e por quê."""
+    from obsv.collect.openrouter import collect_openrouter
+
+    url = "https://api.test/v1/models"
+    respx.get(url).mock(
+        return_value=httpx.Response(200, json=json.loads(FIXTURES_OPENROUTER.read_text()))
+    )
+    with session_scope(engine) as session:
+        await collect_openrouter(session, settings=settings, url=url)
+
+    from obsv.api.app import api
+
+    client = TestClient(api)
+
+    # sem politica no disco de teste: tudo entra
+    sem = client.get("/api/catalog").json()
+    assert sem["incluidos"] == sem["total"] > 0
+
+    # marcacao manual sobrepoe e aparece rotulada como tal
+    alvo = sem["models"][0]
+    ok = client.post(
+        "/api/catalog/pin",
+        json={"source": alvo["source"], "slug": alvo["slug"], "state": "oculto"},
+    )
+    assert ok.status_code == 200
+
+    depois = client.get("/api/catalog").json()
+    oculto = next(m for m in depois["models"] if m["slug"] == alvo["slug"])
+    assert oculto["incluido"] is False
+    assert oculto["origem"] == "marcacao"
+    assert depois["incluidos"] == sem["incluidos"] - 1
+
+    # `incluidos=true` tira da lista
+    filtrado = client.get("/api/catalog?incluidos=true").json()
+    assert all(m["slug"] != alvo["slug"] for m in filtrado["models"])
+
+    # limpar devolve o modelo para a decisao da politica
+    client.post(
+        "/api/catalog/pin", json={"source": alvo["source"], "slug": alvo["slug"], "state": None}
+    )
+    limpo = client.get("/api/catalog").json()
+    assert limpo["incluidos"] == sem["incluidos"]
+
+
+def test_api_pin_recusa_estado_invalido(engine, settings):
+    from obsv.api.app import api
+
+    resposta = TestClient(api).post(
+        "/api/catalog/pin", json={"source": "openrouter", "slug": "x/y", "state": "talvez"}
+    )
+    assert resposta.status_code == 400
+
+
+async def test_api_matrix_abre_o_resultado_por_caso(engine, settings, run_id):
+    """O ranking agrega; o mapa precisa mostrar caso a caso."""
+    from obsv.api.app import api
+
+    dados = TestClient(api).get(f"/api/runs/{run_id}/matrix").json()
+    assert dados["metric"]
+    assert len(dados["targets"]) == 3
+    assert len(dados["cases"]) == 6
+    assert len(dados["cells"]) == 18  # 3 alvos x 6 casos
+    assert all(c["n"] >= 1 for c in dados["cells"])
+
+
+@respx.mock
+async def test_api_compare_junta_catalogo_externo_e_proprio(engine, settings, run_id):
+    from obsv.collect.deepswe import LEADERBOARD_URL, collect_deepswe
+    from obsv.collect.openrouter import collect_openrouter
+
+    url = "https://api.test/v1/models"
+    respx.get(url).mock(
+        return_value=httpx.Response(200, json=json.loads(FIXTURES_OPENROUTER.read_text()))
+    )
+    respx.get(LEADERBOARD_URL).mock(
+        return_value=httpx.Response(200, json=json.loads(FIXTURES_DEEPSWE.read_text()))
+    )
+    with session_scope(engine) as session:
+        await collect_openrouter(session, settings=settings, url=url)
+        await collect_deepswe(session, settings=settings)
+
+    from obsv.api.app import api
+
+    client = TestClient(api)
+    catalogo = client.get("/api/catalog").json()
+    alvos = [m["slug"] for m in catalogo["models"][:2]]
+
+    dados = client.get(f"/api/compare?slugs={','.join(alvos)}").json()
+    assert len(dados["models"]) == 2
+    assert {m["slug"] for m in dados["models"]} == set(alvos)
+    # sem modelo pedido, nao inventa nada
+    assert client.get("/api/compare").json() == {"models": [], "external": [], "own": []}

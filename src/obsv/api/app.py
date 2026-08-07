@@ -356,23 +356,47 @@ def sources() -> dict[str, Any]:
         }
 
 
+def _policy_and_pins(session):
+    from obsv.catalog.policy import load_policy_optional
+    from obsv.db.models import CatalogPin
+
+    settings = get_settings()
+    try:
+        policy = load_policy_optional(settings.root)
+        policy_error = None
+    except ObsvError as exc:
+        policy, policy_error = None, str(exc)
+
+    pins = {(pin.source, pin.model_slug): pin for pin in session.scalars(select(CatalogPin))}
+    return policy, policy_error, pins
+
+
 @api.get("/api/catalog")
 def catalog(
-    source: str | None = None, search: str | None = None, limit: int = 500
+    source: str | None = None,
+    search: str | None = None,
+    incluidos: bool = False,
+    limit: int = 1000,
 ) -> dict[str, Any]:
-    """Fotografia mais recente do catalogo coletado."""
+    """Fotografia mais recente do catalogo, com a decisao da politica."""
+    from obsv.catalog.policy import avaliar
     from obsv.catalog.queries import catalog_sources, latest_catalog
 
     with session_scope(get_engine()) as session:
         rows = latest_catalog(session, source=source, search=search)
         totals = catalog_sources(session)
-        return {
-            "total": len(rows),
-            "sources": [
-                {"source": src, "models": count, "observed_at": observed}
-                for src, count, observed in totals
-            ],
-            "models": [
+        policy, policy_error, pins = _policy_and_pins(session)
+
+        modelos = []
+        n_incluidos = 0
+        for row in rows:
+            pin = pins.get((row.source, row.model_slug))
+            decisao = avaliar(row, policy, pin.state if pin else None)
+            if decisao.incluido:
+                n_incluidos += 1
+            if incluidos and not decisao.incluido:
+                continue
+            modelos.append(
                 {
                     "source": row.source,
                     "slug": row.model_slug,
@@ -384,10 +408,76 @@ def catalog(
                     "modalities": row.modalities_json,
                     "supported_parameters": row.supported_parameters_json,
                     "observed_at": row.observed_at,
+                    "incluido": decisao.incluido,
+                    "motivo": decisao.motivo,
+                    "origem": decisao.origem,
+                    "marcacao": pin.state if pin else None,
                 }
-                for row in rows[:limit]
+            )
+
+        return {
+            "total": len(rows),
+            "incluidos": n_incluidos,
+            "policy": {
+                "existe": policy is not None,
+                "erro": policy_error,
+                "version": policy.version if policy else None,
+                "descricao": policy.descricao if policy else None,
+                "sha256": policy.sha256() if policy else None,
+                "regras_incluir": len(policy.incluir) if policy else 0,
+                "regras_excluir": len(policy.excluir) if policy else 0,
+                "monitorados": policy.monitorados if policy else [],
+                "caminho": "catalog-policy.yaml",
+            },
+            "sources": [
+                {"source": src, "models": count, "observed_at": observed}
+                for src, count, observed in totals
             ],
+            "models": modelos[:limit],
         }
+
+
+class PinRequest(BaseModel):
+    source: str
+    slug: str
+    # None limpa a marcacao e devolve o modelo para a decisao da politica.
+    state: str | None = None
+    note: str | None = None
+
+
+@api.post("/api/catalog/pin")
+def catalog_pin(payload: PinRequest) -> dict[str, Any]:
+    """Fixa, oculta ou limpa a marcacao manual de um modelo."""
+    from obsv.db.models import CatalogPin
+    from obsv.db.session import utcnow_iso
+
+    if payload.state not in (None, "fixado", "oculto"):
+        raise HTTPException(400, "state deve ser 'fixado', 'oculto' ou nulo")
+
+    with session_scope(get_engine()) as session:
+        pin = session.scalar(
+            select(CatalogPin).where(
+                CatalogPin.source == payload.source, CatalogPin.model_slug == payload.slug
+            )
+        )
+        if payload.state is None:
+            if pin is not None:
+                session.delete(pin)
+            return {"ok": True, "state": None}
+        if pin is None:
+            pin = CatalogPin(
+                source=payload.source,
+                model_slug=payload.slug,
+                state=payload.state,
+                note=payload.note,
+                updated_at=utcnow_iso(),
+            )
+            session.add(pin)
+        else:
+            pin.state = payload.state
+            pin.note = payload.note
+            pin.updated_at = utcnow_iso()
+        return {"ok": True, "state": payload.state}
 
 
 @api.get("/api/catalog/prices")
@@ -543,3 +633,259 @@ def benchmark_detail(slug: str, metric: str = "pass_at_1") -> dict[str, Any]:
                 for obs in observations
             ],
         }
+
+
+@api.get("/api/catalog/policy")
+def catalog_policy() -> dict[str, Any]:
+    """A politica como esta no disco, para a tela explicar as decisoes."""
+    from obsv.catalog.policy import DEFAULT_POLICY_PATH, load_policy_optional
+
+    settings = get_settings()
+    try:
+        policy = load_policy_optional(settings.root)
+    except ObsvError as exc:
+        return {"existe": False, "erro": str(exc), "caminho": DEFAULT_POLICY_PATH}
+    if policy is None:
+        return {"existe": False, "erro": None, "caminho": DEFAULT_POLICY_PATH}
+    return {
+        "existe": True,
+        "erro": None,
+        "caminho": DEFAULT_POLICY_PATH,
+        "sha256": policy.sha256(),
+        **policy.model_dump(mode="json"),
+    }
+
+
+@api.get("/api/runs/{run_id}/matrix")
+def run_matrix(run_id: int, metric: str | None = None) -> dict[str, Any]:
+    """Valores por (alvo, caso) para o mapa de calor.
+
+    O leaderboard agrega tudo numa media; esta rota abre por caso, que e onde
+    aparece qual caso derruba qual alvo.
+    """
+    from obsv.db.models import (
+        Attempt,
+        ExecutionConfiguration,
+        Measurement,
+        MeasurementBatch,
+        MetricDef,
+        Run,
+    )
+
+    with session_scope(get_engine()) as session:
+        run = session.get(Run, run_id)
+        if run is None:
+            raise HTTPException(404, f"run {run_id} nao encontrada")
+
+        metric_defs = {
+            m.metric_key: m
+            for m in session.scalars(
+                select(MetricDef).where(MetricDef.suite_version_id == run.suite_version_id)
+            )
+        }
+        batch_ids = [
+            b.id
+            for b in session.scalars(
+                select(MeasurementBatch).where(MeasurementBatch.run_id == run_id)
+            )
+        ]
+        # So oferece metricas que realmente tem medicao: uma metrica declarada
+        # na suite mas nunca medida (juiz pulado, por exemplo) renderia um mapa
+        # vazio sem explicar por que.
+        com_dado = (
+            sorted(
+                session.scalars(
+                    select(Measurement.metric_key)
+                    .where(
+                        Measurement.batch_id.in_(batch_ids),
+                        Measurement.error.is_(None),
+                        Measurement.value_raw.is_not(None),
+                    )
+                    .distinct()
+                )
+            )
+            if batch_ids
+            else []
+        )
+        metricas = [k for k in com_dado if k in metric_defs]
+        if metric is None:
+            # Entre as que tem dado, prefere a que mais VARIA: um mapa onde
+            # todas as celulas valem 1.00 e tecnicamente correto e inutil.
+            # Empate ou tudo plano cai na primeira com escala declarada.
+            candidatas = [k for k in metricas if metric_defs[k].scale_min is not None] or metricas
+            amplitudes: dict[str, float] = {}
+            for chave in candidatas:
+                valores = list(
+                    session.scalars(
+                        select(Measurement.value_raw).where(
+                            Measurement.batch_id.in_(batch_ids),
+                            Measurement.metric_key == chave,
+                            Measurement.error.is_(None),
+                            Measurement.value_raw.is_not(None),
+                        )
+                    )
+                )
+                amplitudes[chave] = (max(valores) - min(valores)) if valores else 0.0
+            metric = max(candidatas, key=lambda k: amplitudes[k]) if candidatas else None
+        if metric is None:
+            return {
+                "run_id": run_id,
+                "metric": None,
+                "metrics_available": [],
+                "targets": [],
+                "cases": [],
+                "cells": [],
+            }
+        rows = (
+            session.execute(
+                select(Measurement, Attempt, ExecutionConfiguration)
+                .join(Attempt, Measurement.attempt_id == Attempt.id)
+                .join(
+                    ExecutionConfiguration,
+                    Attempt.execution_configuration_id == ExecutionConfiguration.id,
+                )
+                .where(
+                    Measurement.batch_id.in_(batch_ids),
+                    Measurement.metric_key == metric,
+                    Measurement.error.is_(None),
+                )
+            ).all()
+            if batch_ids
+            else []
+        )
+
+        acumulado: dict[tuple[str, str], list[float]] = {}
+        for measurement, attempt, cfg in rows:
+            if measurement.value_raw is None:
+                continue
+            chave = (cfg.label, attempt.case_version.case_key)
+            acumulado.setdefault(chave, []).append(measurement.value_raw)
+
+        md = metric_defs[metric]
+        return {
+            "run_id": run_id,
+            "metric": metric,
+            "metrics_available": metricas,
+            "scale_min": md.scale_min,
+            "scale_max": md.scale_max,
+            "higher_is_better": md.higher_is_better,
+            "targets": sorted({label for label, _ in acumulado}),
+            "cases": sorted({case for _, case in acumulado}),
+            "cells": [
+                {
+                    "target": label,
+                    "case": case,
+                    "value": sum(valores) / len(valores),
+                    "n": len(valores),
+                }
+                for (label, case), valores in acumulado.items()
+            ],
+        }
+
+
+@api.get("/api/compare")
+def compare(slugs: str = "") -> dict[str, Any]:
+    """Compara modelos do catalogo lado a lado.
+
+    Junta tres origens e diz de onde veio cada bloco: specs do catalogo,
+    resultado externo (quando o nome casa por sugestao) e resultado das suas
+    proprias suites (quando o modelo foi alvo de alguma execucao).
+    """
+    from obsv.catalog.policy import avaliar
+    from obsv.db.models import (
+        Attempt,
+        BenchmarkObservation,
+        BenchmarkVersion,
+        CatalogModelSnapshot,
+        ExecutionConfiguration,
+        Run,
+    )
+
+    pedidos = [s.strip() for s in slugs.split(",") if s.strip()]
+    if not pedidos:
+        return {"models": [], "external": [], "own": []}
+
+    with session_scope(get_engine()) as session:
+        policy, _erro, pins = _policy_and_pins(session)
+
+        modelos = []
+        for slug in pedidos:
+            row = session.scalar(
+                select(CatalogModelSnapshot)
+                .where(CatalogModelSnapshot.model_slug == slug)
+                .order_by(CatalogModelSnapshot.observed_at.desc())
+                .limit(1)
+            )
+            if row is None:
+                continue
+            pin = pins.get((row.source, row.model_slug))
+            decisao = avaliar(row, policy, pin.state if pin else None)
+            modelos.append(
+                {
+                    "slug": row.model_slug,
+                    "source": row.source,
+                    "name": row.name,
+                    "context_length": row.context_length,
+                    "price_prompt_usd": row.price_prompt_usd,
+                    "price_completion_usd": row.price_completion_usd,
+                    "pricing": row.pricing_json,
+                    "modalities": row.modalities_json,
+                    "supported_parameters": row.supported_parameters_json,
+                    "observed_at": row.observed_at,
+                    "incluido": decisao.incluido,
+                    "motivo": decisao.motivo,
+                }
+            )
+
+        # --- resultados externos: casamento por nome normalizado, sugerido
+        normalizados = {}
+        for slug in pedidos:
+            normalizados[slug.lower()] = slug
+            if "/" in slug:
+                normalizados[slug.split("/", 1)[1].lower()] = slug
+
+        externos = []
+        for obs, version in session.execute(
+            select(BenchmarkObservation, BenchmarkVersion).join(
+                BenchmarkVersion,
+                BenchmarkObservation.benchmark_version_id == BenchmarkVersion.id,
+            )
+        ).all():
+            alvo = normalizados.get(obs.normalized_ref)
+            if alvo is None:
+                continue
+            externos.append(
+                {
+                    "slug": alvo,
+                    "benchmark": version.benchmark.slug,
+                    "benchmark_name": version.benchmark.name,
+                    "version": version.version_label,
+                    "metric": obs.metric_name,
+                    "value": obs.metric_value,
+                    "reasoning_effort": obs.reasoning_effort,
+                    "cost_usd_mean": obs.cost_usd_mean,
+                    "source_model_ref": obs.source_model_ref,
+                }
+            )
+
+        # --- resultados proprios: onde o modelo foi alvo de uma execucao
+        proprios = []
+        for cfg, run in session.execute(
+            select(ExecutionConfiguration, Run)
+            .join(Attempt, Attempt.execution_configuration_id == ExecutionConfiguration.id)
+            .join(Run, Attempt.run_id == Run.id)
+            .where(ExecutionConfiguration.model_slug.in_(pedidos))
+            .distinct()
+        ).all():
+            proprios.append(
+                {
+                    "slug": cfg.model_slug,
+                    "run_id": run.id,
+                    "suite": run.suite_version.suite_slug,
+                    "suite_version": run.suite_version.version,
+                    "target": cfg.label,
+                    "config_hash": cfg.config_hash,
+                }
+            )
+
+        return {"models": modelos, "external": externos, "own": proprios}

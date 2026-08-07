@@ -798,6 +798,76 @@ def runs_cmd(limit: Annotated[int, typer.Option("--limit", "-n")] = 20) -> None:
         console.print(table)
 
 
+@catalog_app.command("policy")
+def catalog_policy_cmd(
+    mostrar: Annotated[str, typer.Option("--mostrar", help="fora | dentro | todos")] = "fora",
+    limit: Annotated[int, typer.Option("--limit", "-n")] = 25,
+) -> None:
+    """Mostra o que a politica deixa entrar - e por que cada modelo ficou de fora."""
+    from obsv.catalog.policy import DEFAULT_POLICY_PATH, avaliar, load_policy_optional
+    from obsv.catalog.queries import latest_catalog
+    from obsv.db.models import CatalogPin
+
+    settings = get_settings()
+    try:
+        policy = load_policy_optional(settings.root)
+    except ObsvError as exc:
+        _fail(str(exc))
+
+    if policy is None:
+        console.print(f"[yellow]sem {DEFAULT_POLICY_PATH}[/] - todos os modelos coletados entram.")
+        return
+
+    console.print(
+        f"[bold]{DEFAULT_POLICY_PATH}[/] v{policy.version} · "
+        f"{len(policy.incluir)} regra(s) de incluir · {len(policy.excluir)} de excluir · "
+        f"{len(policy.monitorados)} monitorado(s)"
+    )
+    if policy.descricao:
+        console.print(f"[dim]{policy.descricao}[/]")
+
+    engine = get_engine(settings)
+    with session_scope(engine) as session:
+        pins = {
+            (pin.source, pin.model_slug): pin.state for pin in session.scalars(select(CatalogPin))
+        }
+        linhas = []
+        dentro = 0
+        for row in latest_catalog(session):
+            decisao = avaliar(row, policy, pins.get((row.source, row.model_slug)))
+            dentro += int(decisao.incluido)
+            linhas.append((row, decisao))
+
+    console.print(f"\n[bold]{dentro}[/] de {len(linhas)} modelos entram\n")
+
+    if mostrar == "dentro":
+        selecao = [x for x in linhas if x[1].incluido]
+    elif mostrar == "todos":
+        selecao = linhas
+    else:
+        selecao = [x for x in linhas if not x[1].incluido]
+
+    if not selecao:
+        console.print("[dim]nada a listar com esse filtro.[/]")
+        return
+
+    table = Table(title=f"modelos ({mostrar})")
+    table.add_column("entra?")
+    table.add_column("modelo")
+    table.add_column("origem")
+    table.add_column("motivo")
+    for row, decisao in selecao[:limit]:
+        table.add_row(
+            "[green]sim[/]" if decisao.incluido else "[red]nao[/]",
+            row.model_slug,
+            decisao.origem,
+            decisao.motivo,
+        )
+    console.print(table)
+    if len(selecao) > limit:
+        console.print(f"[dim]... e mais {len(selecao) - limit}. Use --limit.[/]")
+
+
 # ------------------------------------------------------------------ coleta
 
 
