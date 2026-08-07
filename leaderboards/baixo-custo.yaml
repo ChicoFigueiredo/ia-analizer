@@ -1,0 +1,14 @@
+# Mais barato primeiro. O contexto vai junto porque preço sem capacidade não
+# diz nada: um modelo de 4k tokens barato não substitui um de 1M.
+leaderboard: baixo-custo
+name: Baixo custo
+version: 1
+categoria: custo
+descricao: >-
+  Preço de entrada anunciado, do mais barato para o mais caro. Só entram
+  modelos cujo preço a fonte publica — ausência não vira zero.
+origem: catalogo
+campo: preco_entrada
+unidade: USD por milhão de tokens de entrada
+maior_e_melhor: false
+limite: 40

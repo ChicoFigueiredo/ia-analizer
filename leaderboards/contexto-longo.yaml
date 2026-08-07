@@ -1,0 +1,13 @@
+leaderboard: contexto-longo
+name: Janela de contexto
+version: 1
+categoria: capacidade
+descricao: >-
+  Maior janela primeiro, com o preço de entrada no eixo de custo — quem entrega
+  contexto grande por pouco aparece no canto superior esquerdo.
+origem: catalogo
+campo: contexto
+componente_de_preco: token_entrada
+unidade: tokens de contexto
+maior_e_melhor: true
+limite: 40

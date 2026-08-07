@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/meus-benchmarks", label: "Meus benchmarks", hint: "suites próprias, ranking e dimensões" },
   { href: "/execucoes", label: "Execuções", hint: "resposta, notas e procedência" },
   { href: "/revisao", label: "Revisão humana", hint: "fila às cegas" },
+  { href: "/leaderboards", label: "Leaderboards", hint: "recortes com metodologia declarada" },
   { href: "/externos", label: "Benchmarks externos", hint: "DeepSWE e outras fontes" },
   { href: "/catalogo", label: "Catálogo", hint: "modelos coletados e política" },
   { href: "/modelos", label: "Modelos", hint: "identidade canônica, um por modelo" },

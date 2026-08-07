@@ -1020,6 +1020,59 @@ def scenario_profiles() -> list[dict[str, Any]]:
     return [{"slug": slug, **_asdict(cenario)} for slug, cenario in PERFIS.items()]
 
 
+@api.get("/api/leaderboards")
+def leaderboards() -> list[dict[str, Any]]:
+    """Leaderboards declarados. Nao existe ranking universal: cada um e um recorte."""
+    from obsv.leaderboards import carrega_definicoes
+
+    try:
+        definicoes = carrega_definicoes(get_settings().root)
+    except ObsvError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return [
+        {
+            "slug": d.leaderboard,
+            "nome": d.name,
+            "versao": d.version,
+            "categoria": d.categoria,
+            "descricao": d.descricao,
+            "origem": d.origem,
+            "maior_e_melhor": d.maior_e_melhor,
+            "unidade": d.unidade,
+        }
+        for d in definicoes
+    ]
+
+
+@api.get("/api/leaderboards/{slug}")
+def leaderboard_detail(slug: str) -> dict[str, Any]:
+    from obsv.leaderboards import carrega_definicoes, monta
+
+    definicoes = {d.leaderboard: d for d in carrega_definicoes(get_settings().root)}
+    spec = definicoes.get(slug)
+    if spec is None:
+        raise HTTPException(
+            404, f"leaderboard {slug!r} nao existe. Conhecidos: {', '.join(sorted(definicoes))}"
+        )
+    with session_scope(get_engine()) as session:
+        resultado = monta(session, spec)
+        return {
+            "slug": resultado.slug,
+            "nome": resultado.nome,
+            "categoria": resultado.categoria,
+            "descricao": resultado.descricao,
+            "origem": resultado.origem,
+            "versao": resultado.versao,
+            "maior_e_melhor": resultado.maior_e_melhor,
+            "unidade": resultado.unidade,
+            "custo_unidade": resultado.custo_unidade,
+            "atribuicao": resultado.atribuicao,
+            "avisos": resultado.avisos,
+            "fora": resultado.fora,
+            "linhas": [asdict(linha) for linha in resultado.linhas],
+        }
+
+
 @api.get("/api/identity/review")
 def identity_queue(limit: int = 25, status: str = "pendente") -> dict[str, Any]:
     """Fila de identidade ambigua, com as alternativas e a evidencia."""

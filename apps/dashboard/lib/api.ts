@@ -1,5 +1,7 @@
 import type {
   AttemptDetail,
+  LeaderboardDetalhe,
+  LeaderboardResumo,
   HomeResponse,
   ComparacaoResponse,
   CenarioResponse,
@@ -124,6 +126,11 @@ export const api = {
   benchmarks: () => get<BenchmarkRow[]>("/api/benchmarks"),
   benchmark: (slug: string, metric: string) =>
     get<BenchmarkDetail>(`/api/benchmarks/${slug}?metric=${encodeURIComponent(metric)}`),
+  leaderboards: () => get<LeaderboardResumo[]>("/api/leaderboards"),
+  // `leaderboard` (singular) ja e o ranking de UMA execucao propria; este e o
+  // quadro declarado em YAML, que e outra coisa.
+  quadro: (slug: string) =>
+    get<LeaderboardDetalhe>(`/api/leaderboards/${encodeURIComponent(slug)}`),
   models: (search?: string) =>
     get<ModelosResponse>(`/api/models${search ? `?search=${encodeURIComponent(search)}` : ""}`),
   model: (id: number) => get<PerfilModelo>(`/api/models/${id}`),
@@ -183,6 +190,8 @@ export const keys = {
   benchmarks: ["benchmarks"] as const,
   benchmark: (slug: string, metric: string) => ["benchmark", slug, metric] as const,
   models: (search: string) => ["models", search] as const,
+  leaderboards: ["leaderboards"] as const,
+  quadro: (slug: string) => ["quadro", slug] as const,
   model: (id: number) => ["model", id] as const,
   identityQueue: (status: string) => ["identity-queue", status] as const,
   fontes: ["fontes"] as const,

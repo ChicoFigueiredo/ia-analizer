@@ -1076,6 +1076,64 @@ def catalog_prices_backfill() -> None:
     )
 
 
+@app.command("leaderboard")
+def leaderboard_cmd(
+    slug: Annotated[str | None, typer.Argument(help="slug do leaderboard")] = None,
+    limit: Annotated[int, typer.Option("--limit", "-n")] = 15,
+) -> None:
+    """Leaderboards declarados em `leaderboards/*.yaml`."""
+    from obsv.leaderboards import carrega_definicoes, monta
+
+    settings = get_settings()
+    try:
+        definicoes = {d.leaderboard: d for d in carrega_definicoes(settings.root)}
+    except ObsvError as exc:
+        _fail(str(exc))
+
+    if slug is None:
+        table = Table(title="leaderboards")
+        table.add_column("slug")
+        table.add_column("nome")
+        table.add_column("categoria")
+        table.add_column("origem")
+        for d in definicoes.values():
+            table.add_row(d.leaderboard, d.name, d.categoria, d.origem)
+        console.print(table)
+        console.print("\n[dim]detalhe: obsv leaderboard <slug>[/]")
+        return
+
+    spec = definicoes.get(slug)
+    if spec is None:
+        _fail(f"leaderboard {slug!r} nao existe. Conhecidos: {', '.join(sorted(definicoes))}")
+
+    with session_scope(get_engine(settings)) as session:
+        resultado = monta(session, spec)
+
+    table = Table(title=f"{resultado.nome} (v{resultado.versao} · {resultado.origem})")
+    table.add_column("#", justify="right")
+    table.add_column("modelo")
+    table.add_column("config")
+    table.add_column(resultado.unidade or "valor", justify="right")
+    table.add_column(resultado.custo_unidade or "custo", justify="right")
+    table.add_column("Pareto", justify="center")
+    table.add_column("procedencia")
+    for linha in resultado.linhas[:limit]:
+        table.add_row(
+            str(linha.posicao),
+            linha.nome[:34],
+            (linha.configuracao or "-")[:12],
+            f"{linha.valor:,.4g}",
+            f"{linha.custo:.4g}" if linha.custo is not None else "-",
+            "[green]*[/]" if linha.pareto else "",
+            linha.procedencia.get("fonte", "-"),
+        )
+    console.print(table)
+    if resultado.atribuicao:
+        console.print(f"[dim]{resultado.atribuicao}[/]")
+    for aviso in resultado.avisos:
+        console.print(f"[yellow]aviso[/] {aviso}")
+
+
 # ------------------------------------------------------------ fotografia
 
 

@@ -26,6 +26,7 @@
     "snapshot:show": "bash scripts/obsv.sh snapshot show",
     "snapshot:diff": "bash scripts/obsv.sh snapshot diff",
     "benchmarks": "bash scripts/obsv.sh benchmarks",
+    "leaderboard": "bash scripts/obsv.sh leaderboard",
     "catalog:sync": "bash scripts/obsv.sh collect openrouter",
     "catalog:list": "bash scripts/obsv.sh catalog list",
     "catalog:policy": "bash scripts/obsv.sh catalog policy",

@@ -1,7 +1,7 @@
 # Checklist do observatório — estado vivo
 
 **Última atualização:** 6 de agosto de 2026 · branch `feat/observatorio-v2`
-**Baseline:** `bun run check` verde — ruff · 181 testes · ESLint + `tsc`
+**Baseline:** `bun run check` verde — ruff · 191 testes · ESLint + `tsc`
 
 Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado · `[🔒]` bloqueado
 (credencial/licença/termos) · `[-]` decidido não fazer, com motivo.
@@ -17,12 +17,12 @@ Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado ·
 |---|---:|---:|---|
 | A — fundação | 98 | 82 | `[~]` fatia 1 (identidade) entregue; próxima: providers/endpoints |
 | B — catálogo LLM | 39 | 13 | `[~]` Hugging Face, perfil e comparador 2–20 |
-| C — leaderboards | 24 | 0 | `[ ]` |
+| C — leaderboards | 26 | 14 | `[~]` motor, 6 recortes e scatter |
 | D — multimídia | 31 | 0 | `[ ]` |
 | E — EduLingo | 27 | 0 | `[ ]` |
 | F — agente | 21 | 0 | `[ ]` |
 | G — operação | 17 | 0 | `[ ]` |
-| **total** | **257** | **95** | |
+| **total** | **259** | **109** | |
 
 Invariantes que nunca podem regredir (verificados por teste, ver §H):
 `spec_sha256` · `config_hash` · retomada de execução · orçamento · cegueira do juiz ·
@@ -202,7 +202,7 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 - [x] comparador: só campos comuns × mostrar tudo
 - [ ] reconciliação canônica com LLM Stats e Artificial Analysis (depende das chaves)
 
-## C. Leaderboards
+## C. Leaderboards  `[~]`
 
 > **Home entregue** (fora da ordem, porque junta o que as fatias A e B produziram):
 > última fotografia com fontes ok/falha/pulada, contagem do catálogo, filas de identidade e
@@ -210,22 +210,31 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 > A barra de execução/perfil some nas telas que não a usam — controle que não faz nada é pior
 > do que controle nenhum.
 
-
-- [ ] motor genérico sobre definição versionada
-- [ ] Language · PT-BR · EN · ES · FR · EduLingo
-- [ ] Code · Agentic Code
-- [ ] Image · Video · TTS · ASR · Voice · Multimodal
-- [ ] Low Cost · Low Latency · Open Weight
-- [ ] escolha manual de modelos/configurações
-- [ ] mesmo modelo aparece várias vezes quando a configuração muda
-- [ ] scatter com X/Y/cor/tamanho selecionáveis
-- [ ] zoom, seleção, export PNG/SVG
-- [ ] intervalos de confiança
-- [ ] configurações do mesmo release ligadas por linha (high→xhigh→max)
-- [ ] tooltip completo (modelo, release, provider, endpoint, config, reasoning, harness, benchmark, snapshot, custo, qualidade, evidência)
+- [x] motor genérico sobre definição versionada (`leaderboards/*.yaml`, com `version`)
+- [x] três origens: benchmark externo, catálogo e suite própria
+- [x] cada linha carrega a procedência (artefato+sha256+URL, ou run+`config_hash`)
+- [x] configuração diferente é linha diferente; nunca média entre esforços
+- [x] ausência não vira zero; zero declarado vira "grátis"
+- [x] identidade não resolvida usa o nome da fonte **e avisa**
+- [x] Pareto sobre (custo, valor), respeitando `maior_e_melhor`
+- [x] filtros: creator, modalidade, pesos abertos, contexto mínimo, teto de preço, esforço, harness
+- [x] Code · Agentic Code (`code-agentico`, `code-agentico-pass4`)
+- [x] Low Cost (`baixo-custo`), contexto longo, Open Weight (`pesos-abertos`)
+- [x] PT-BR a partir da suite própria (`ptbr-edulingo`)
+- [x] scatter com Pareto, escala log por gráfico e configurações do mesmo modelo ligadas por linha
+- [x] CLI `obsv leaderboard` e API `GET /api/leaderboards[/{slug}]`
+- [x] testes (10): definições do repositório carregam, campo desconhecido recusado, cada configuração é uma linha, Pareto, procedência, filtro conta quem ficou de fora, benchmark não coletado avisa
+- [ ] Language · EN · ES · FR · EduLingo (motor pronto; faltam os dados — Fase E)
+- [ ] Image · Video · TTS · ASR · Voice · Multimodal (Fase D)
+- [ ] Low Latency (falta a fonte publicar latência)
+- [ ] escolha manual de modelos dentro de um leaderboard
+- [ ] eixos X/Y totalmente livres (hoje Y é a métrica do recorte, X é o custo declarado)
+- [ ] zoom, seleção e export PNG/SVG
+- [ ] intervalos de confiança no scatter (o dado já vem do DeepSWE)
+- [ ] tooltip completo (release, provider, endpoint, harness, snapshot)
 - [ ] inversão opcional do eixo, só para reproduzir fonte externa
-- [ ] filtro por snapshot/data/provider/modalidade/idioma/configuração
-- [ ] decisão técnica: manter SVG × migrar para ECharts/Plotly — com protótipo e custo medido
+- [ ] filtro por snapshot/data ("as of")
+- [ ] decisão SVG × ECharts — adiada: o SVG entregou Pareto, log e linhas entre configurações sem biblioteca
 
 ## D. Multimídia
 
@@ -298,6 +307,8 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 | 2026-08-06 | `docs/gap-analysis-v2.md` — 43 requisitos auditados; baseline 102 testes verde |
 | 2026-08-06 | Checklist criado; início da Fase A fatia 1 (identidade canônica) |
 | 2026-08-06 | **A1 entregue** — migration `84126b794e87`, `obsv.identity`, 5 rotas, 3 telas, 26 testes. `bun run check` verde com 128 testes |
+| 2026-08-07 | **C: motor de leaderboard** com 6 recortes declarados, procedência por linha e scatter com Pareto. Defeito corrigido: preço de catálogo aparecia como `1.00e-8` por token em vez de por milhão |
+| 2026-08-07 | Defeito na origem: observações novas do DeepSWE chegavam sem identidade porque só o backfill ligava. Agora o coletor resolve na coleta — senão todo update do leaderboard reintroduz linhas órfãs |
 | 2026-08-07 | **Home** (`/`) com fotografia, filas, catálogo, mudanças e gasto; `/meus-benchmarks` passou a ser a tela do ranking |
 | 2026-08-07 | **B: comparador 2–20** por identidade canônica, com "só campos comuns", preço por componente e custo mensal por cenário |
 | 2026-08-07 | **B: Hugging Face** — coletor com commit SHA obrigatório, lista monitorada versionada, enriquecimento de release sem sobrescrita, 11 testes. `Qwen/Qwen3-235B-A22B` do Hub casou com `qwen/qwen3-235b-a22b` do gateway |

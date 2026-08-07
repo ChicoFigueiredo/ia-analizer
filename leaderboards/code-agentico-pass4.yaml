@@ -1,0 +1,15 @@
+# pass@4 mede "acerta em até quatro tentativas" — outra pergunta, outro ranking.
+leaderboard: code-agentico-pass4
+name: Código agêntico (pass@4)
+version: 1
+categoria: code
+descricao: >-
+  Mesmo benchmark, métrica diferente: quatro tentativas por tarefa. Comparar
+  pass@1 com pass@4 na mesma tabela seria comparar coisas diferentes.
+origem: externo
+benchmark: deepswe
+metrica: pass_at_4
+unidade: taxa de sucesso em 4 tentativas
+maior_e_melhor: true
+limite: 40
+atribuicao: Dados do leaderboard público DeepSWE, por Datacurve.

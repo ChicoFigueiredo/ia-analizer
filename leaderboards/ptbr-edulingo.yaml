@@ -1,0 +1,15 @@
+# Resultado PRÓPRIO, com metodologia sua. Não se mistura com benchmark de
+# terceiro: harness, tarefas e rubrica são outros.
+leaderboard: ptbr-edulingo
+name: Português brasileiro — EduLingo
+version: 1
+categoria: language-pt-br
+descricao: >-
+  Score composto da sua suite `exemplo-ptbr` sob o perfil de pesos declarado.
+  Procedência diferente da dos benchmarks externos: aqui a metodologia é sua.
+origem: suite
+suite: exemplo-ptbr
+perfil: conversa-aluno
+unidade: score composto
+maior_e_melhor: true
+limite: 20

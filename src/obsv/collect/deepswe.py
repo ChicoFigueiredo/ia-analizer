@@ -57,6 +57,17 @@ def _version_label(payload: dict[str, Any]) -> str:
     return f"live-{generated[:10]}" if generated else "live"
 
 
+def _identidade(session: Session, source, model_ref: str) -> tuple[int | None, int | None]:
+    """Alias + entidade da fonte, resolvendo o que a regra resolve sozinha."""
+    from obsv.identity import get_or_create_alias, get_or_create_entity, resolve_alias
+
+    entity = get_or_create_entity(session, source, model_ref)
+    alias, _novo = get_or_create_alias(session, source, model_ref, entity=entity)
+    if alias.model_release_id is None and alias.review_status == "pendente":
+        resolve_alias(session, alias, permitir_criar=True)
+    return alias.model_release_id, entity.id
+
+
 async def collect_deepswe(
     session: Session,
     *,
@@ -133,6 +144,10 @@ async def collect_deepswe(
             report.warnings.append("linha sem `model`, ignorada")
             continue
         config_label = row.get("config") or model_ref
+        # A identidade e resolvida NA COLETA, nao so no backfill: sem isso, toda
+        # atualizacao do leaderboard reintroduz linhas orfas e o ranking volta a
+        # mostrar o nome da fonte ate alguem lembrar de rodar o backfill.
+        release_id, entity_id = _identidade(session, source, model_ref)
 
         for metric_name, (unit, higher_is_better) in METRICS.items():
             value = as_float(row.get(metric_name))
@@ -144,6 +159,8 @@ async def collect_deepswe(
                     source_artifact_id=artifact.id,
                     source_model_ref=model_ref,
                     normalized_ref=normalize_ref(model_ref),
+                    model_release_id=release_id,
+                    source_entity_id=entity_id,
                     config_label=config_label,
                     harness=row.get("harness"),
                     reasoning_effort=row.get("reasoning_effort"),

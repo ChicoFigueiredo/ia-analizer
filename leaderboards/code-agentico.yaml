@@ -1,0 +1,18 @@
+# Código agêntico: resolver issues reais de repositório.
+#
+# Cada esforço de raciocínio é uma LINHA, não uma média: é essa separação que
+# permite responder "esforço alto compensa o custo?".
+leaderboard: code-agentico
+name: Código agêntico
+version: 1
+categoria: code
+descricao: >-
+  DeepSWE (Datacurve): taxa de sucesso em issues reais, com o custo médio por
+  tarefa no eixo de custo. Cada configuração de esforço aparece separada.
+origem: externo
+benchmark: deepswe
+metrica: pass_at_1
+unidade: taxa de sucesso
+maior_e_melhor: true
+limite: 40
+atribuicao: Dados do leaderboard público DeepSWE, por Datacurve.

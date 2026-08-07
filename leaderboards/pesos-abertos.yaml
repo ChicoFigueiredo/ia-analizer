@@ -1,0 +1,15 @@
+leaderboard: pesos-abertos
+name: Pesos abertos
+version: 1
+categoria: open-weight
+descricao: >-
+  Só modelos com pesos abertos confirmados pelo repositório do fabricante no
+  Hugging Face. Ordenado por contagem de parâmetros.
+origem: catalogo
+campo: parametros
+componente_de_preco: token_entrada
+unidade: parâmetros
+maior_e_melhor: true
+limite: 40
+filtros:
+  apenas_pesos_abertos: true

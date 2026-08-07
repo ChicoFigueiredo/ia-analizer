@@ -703,3 +703,40 @@ export type HomeResponse = {
   execucoes: { id: number; suite: string; status: string; criada_em: string }[];
   gasto_total_usd: number;
 };
+
+// ------------------------------------------------------------ leaderboards
+
+export type LeaderboardResumo = {
+  slug: string;
+  nome: string;
+  versao: number;
+  categoria: string;
+  descricao: string | null;
+  origem: "externo" | "catalogo" | "suite";
+  maior_e_melhor: boolean;
+  unidade: string | null;
+};
+
+export type LinhaDeLeaderboard = {
+  posicao: number;
+  release_id: number | null;
+  chave: string | null;
+  nome: string;
+  configuracao: string | null;
+  valor: number;
+  unidade: string | null;
+  custo: number | null;
+  custo_unidade: string | null;
+  pareto: boolean;
+  /** De onde veio o número: fonte, artefato, snapshot ou config_hash. */
+  procedencia: Record<string, unknown>;
+  detalhe: Record<string, unknown>;
+};
+
+export type LeaderboardDetalhe = LeaderboardResumo & {
+  custo_unidade: string | null;
+  atribuicao: string | null;
+  avisos: string[];
+  fora: number;
+  linhas: LinhaDeLeaderboard[];
+};
