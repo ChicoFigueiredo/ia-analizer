@@ -185,6 +185,9 @@ Cada recusa existe para evitar um número sem procedência:
 - **Rodar o mesmo juiz N vezes a temperatura 0 e chamar de concordância.** `judges: 2` exige
   dois modelos distintos.
 - **Reconciliar identidade entre fontes sem evidência.** O nome externo fica como veio.
+- **Deixar uma marcação manual passar por critério.** ★/⦸ sempre aparecem como "marcação".
+- **Apagar dado por causa de filtro.** A política esconde; a coleta guarda tudo.
+- **Pôr zero em escala logarítmica.** Os pontos saem da vista e são contados.
 - **Coletar fonte que exige credencial sem ter a credencial.**
 
 ---
@@ -202,6 +205,7 @@ Cada recusa existe para evitar um número sem procedência:
 | `sources` | `obsv sources` | fontes, última coleta e atribuição |
 | `benchmarks` | `obsv benchmarks` | leaderboards externos |
 | `catalog:list` / `catalog:prices` | `obsv catalog …` | catálogo e diff de preço |
+| `catalog:policy` | `obsv catalog policy` | o que entra, o que não, e por quê |
 | `suite:validate` / `suite:list` | `obsv suite …` | valida sem gastar |
 | `checks` | `obsv checks` | lista os checadores embutidos |
 | `bench:plan` | `obsv plan` | compila a matriz e estima custo |
@@ -260,6 +264,41 @@ motor local usa. Nos dados coletados, `claude-opus-5` aparece assim:
 Meio ponto percentual de qualidade custa quase o dobro. Se o modelo fosse um ponto só no
 gráfico, essa pergunta não teria como ser feita.
 
+### Controle de catálogo
+
+`catalog-policy.yaml`, versionado em git, decide o que aparece nas telas e no comparador.
+**Nada é apagado** — a coleta continua guardando tudo; a política só filtra a exibição, e
+cada modelo carrega o motivo da decisão.
+
+```yaml
+version: 1
+incluir:
+  - nome: texto até US$ 5/M na entrada
+    fonte: openrouter
+    modalidade_saida: [text]
+    preco_entrada_max_por_milhao: 5.00
+excluir:
+  - nome: variantes de teste
+    slug_contem: ['-preview', ':free']
+monitorados:        # sempre entram, ignorando as regras
+  - anthropic/claude-opus-5
+```
+
+Critérios da mesma regra são **E**; regras diferentes são **OU**. Precedência:
+
+1. oculto na UI → fora, sempre
+2. fixado na UI ou em `monitorados` → dentro
+3. bate em `excluir` → fora
+4. existe `incluir` → dentro só se bater em alguma
+5. sem regra → dentro
+
+Na tela do catálogo, ★ fixa e ⦸ oculta um modelo específico. Essas marcações gravam no
+banco e **sempre aparecem rotuladas como "marcação"**, nunca como critério — uma escolha
+feita num clique não se disfarça de regra. `bun run catalog:policy` mostra o mesmo no
+terminal, com o motivo de cada exclusão.
+
+Preço ausente nunca satisfaz um teto: sem preço não dá para afirmar que cabe no orçamento.
+
 ### Identidade não é reconciliada
 
 O DeepSWE diz `claude-opus-5`; o OpenRouter diz `anthropic/claude-opus-5`. O painel mostra
@@ -293,8 +332,15 @@ Cinco telas:
 - **Revisão humana** — um item por vez, às cegas, com a rubrica ao lado;
 - **Benchmarks externos** — DeepSWE: scatter pass@1 × custo com Pareto e as configurações
   do mesmo modelo ligadas por linha, mais a tabela com IC 95%, passos e tokens;
-- **Catálogo** — os 712 modelos coletados (texto, imagem e vídeo), com filtro, preços na
-  unidade certa de cada um, procedência de cada fonte e diff de preço entre fotografias.
+- **Catálogo** — os 712 modelos coletados, com a política aplicada e explicada, ★/⦸ por
+  modelo, dispersão preço × contexto, procedência de cada fonte e diff de preço;
+- **Comparar modelos** — até 6 modelos lado a lado: specs, barras de preço e contexto,
+  resultados externos que casam pelo nome e execuções próprias que os usaram.
+
+Gráficos: qualidade × custo com Pareto, mapa métrica × caso (qual caso derruba qual alvo),
+preço × contexto do catálogo, custo por tarefa resolvida nos externos, e barras no
+comparador. A **escala log é por gráfico**, no cabeçalho de cada card — os eixos têm
+domínios muito diferentes, então um interruptor global seria acoplamento errado.
 
 É read-only por decisão de design: suites e perfis moram em YAML versionado em git. A única
 rota de escrita é a da revisão humana. A porta `:8787` sozinha serve apenas JSON e um índice
@@ -309,7 +355,7 @@ resto recessivo.
 ## Desenvolvimento
 
 ```bash
-bun run check         # lint Python + 81 testes + lint/typecheck do painel
+bun run check         # lint Python + 102 testes + lint/typecheck do painel
 bun run test          # só os testes (nenhum toca a rede)
 bun run db:upgrade    # migrations
 ```

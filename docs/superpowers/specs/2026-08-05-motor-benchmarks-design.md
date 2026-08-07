@@ -155,7 +155,32 @@ comparação injusta que o resto do design existe para evitar.
 Unidades não são convertidas à força: o ImageRouter cobra por geração, então as colunas de
 preço por token ficam vazias em vez de receberem um número inventado.
 
-### 2.12 Suite imutável por versão
+### 2.12 Curadoria de catálogo em duas camadas
+
+Regra em YAML (`catalog-policy.yaml`) versionada em git, mais marcação manual (★/⦸) no
+banco. A regra diz o *critério* e sobrevive a um clone; a marcação resolve o caso a caso
+sem editar arquivo. A marcação é sempre exibida com a origem `"marcacao"` — uma escolha
+feita num clique nunca se disfarça de critério.
+
+Filtrar não apaga: a coleta continua guardando os 712 modelos, e cada linha carrega o
+motivo da decisão. Isso significa uma segunda rota de escrita na API (a primeira é a
+revisão humana); ambas são curadoria do usuário, nunca dado medido.
+
+Preço ausente nunca satisfaz um teto de preço — sem preço não dá para afirmar que cabe no
+orçamento, e tratar ausência como "passa" produziria uma lista errada em silêncio.
+
+### 2.13 Escala é controle do gráfico, não filtro de dado
+
+O alternador de escala log vive no cabeçalho de cada card, não na barra de filtros do topo.
+Filtro de dado é único e global por princípio; escala é propriedade de um eixo específico —
+o gráfico do catálogo cruza cinco ordens de grandeza e o das suites vive em três casas
+decimais. Um interruptor só para os dois seria acoplamento errado.
+
+Em escala log o eixo usa ticks por década e valores ≤ 0 saem da vista, contados embaixo:
+empurrar zero para o mínimo esticaria o eixo por doze décadas por causa de 17 modelos
+gratuitos.
+
+### 2.14 Suite imutável por versão
 
 `spec_sha256` cobre `suite.yaml` + todos os casos + rubricas + system prompt. Mudou qualquer
 arquivo, mudou a metodologia — e a suite precisa de `version` nova. Medir uma execução com
@@ -231,7 +256,7 @@ caminho + sha256.
 
 ## 5. Testes
 
-81 testes no Python, nenhum toca a rede. O painel é coberto por `tsc --noEmit` + ESLint e
+102 testes no Python, nenhum toca a rede. O painel é coberto por `tsc --noEmit` + ESLint e
 foi inspecionado visualmente em modo claro e escuro.
 
 - `test_hashing` — ordem de chaves, chave nula, sensibilidade a `reasoning_effort`.
@@ -245,6 +270,8 @@ foi inspecionado visualmente em modo claro e escuro.
 - `test_api_export` — endpoints, cegueira da fila de revisão, CSV/Markdown.
 - `test_collect` — coletores contra fixture: idempotência, artefato com hash, IC preservado,
   preço por geração que não vira preço por token, atribuição registrada, HTTP de erro.
+- `test_policy` — precedência da política, conjunção dentro da regra e disjunção entre
+  regras, teto de preço com valor ausente, marcação sobrepondo critério.
 
 ---
 
