@@ -52,10 +52,12 @@ app = typer.Typer(
     help="Observatorio local de modelos de IA - motor de benchmarks proprios.",
 )
 suite_app = typer.Typer(no_args_is_help=True, help="Suites declaradas em YAML.")
+identity_app = typer.Typer(no_args_is_help=True, help="Identidade canonica e aliases por fonte.")
 catalog_app = typer.Typer(no_args_is_help=True, help="Catalogo do gateway (precos, contexto).")
 review_app = typer.Typer(no_args_is_help=True, help="Fila de revisao humana.")
 db_app = typer.Typer(no_args_is_help=True, help="Banco e migrations.")
 app.add_typer(suite_app, name="suite")
+app.add_typer(identity_app, name="identity")
 app.add_typer(catalog_app, name="catalog")
 app.add_typer(review_app, name="review")
 app.add_typer(db_app, name="db")
@@ -866,6 +868,199 @@ def catalog_policy_cmd(
     console.print(table)
     if len(selecao) > limit:
         console.print(f"[dim]... e mais {len(selecao) - limit}. Use --limit.[/]")
+
+
+# -------------------------------------------------------------- identidade
+
+
+@identity_app.command("backfill")
+def identity_backfill() -> None:
+    """Propoe identidade para tudo que ja foi coletado. Seguro repetir."""
+    from obsv.identity import backfill
+
+    engine = get_engine()
+    with session_scope(engine) as session:
+        rel = backfill(session)
+
+    console.print(
+        f"[green]ok[/] {rel.entidades} entidades de fonte · "
+        f"{rel.aliases_novos} aliases novos ({rel.aliases_existentes} ja existiam)"
+    )
+    console.print(
+        f"     {rel.releases} releases canonicos · [green]{rel.aprovados} aprovados[/] · "
+        f"[yellow]{rel.pendentes} na fila[/]"
+    )
+    console.print(
+        f"     vinculado: {rel.catalogo_vinculado} linhas de catalogo, "
+        f"{rel.observacoes_vinculadas} observacoes, {rel.configuracoes_vinculadas} configuracoes"
+    )
+    for aviso in rel.avisos:
+        console.print(f"     [yellow]aviso[/] {aviso}")
+    if rel.pendentes:
+        console.print("\nresolva a fila: [bold]obsv identity review[/]")
+
+
+@identity_app.command("list")
+def identity_list(
+    search: Annotated[str | None, typer.Option("--search", "-s")] = None,
+    limit: Annotated[int, typer.Option("--limit", "-n")] = 30,
+) -> None:
+    """Modelos canonicos. A busca cobre o nome de QUALQUER fonte."""
+    from obsv.identity.queries import lista_modelos
+
+    engine = get_engine()
+    with session_scope(engine) as session:
+        modelos = lista_modelos(session, search=search, limit=limit)
+
+    table = Table(title=f"modelos canonicos ({len(modelos)})")
+    table.add_column("chave canonica")
+    table.add_column("nome")
+    table.add_column("aliases", justify="right")
+    table.add_column("fontes")
+    table.add_column("entrada $/M", justify="right")
+    for modelo in modelos:
+        table.add_row(
+            modelo.canonical_key,
+            modelo.display_name,
+            str(modelo.aliases),
+            ",".join(modelo.fontes) or "-",
+            f"{modelo.price_prompt_usd * 1e6:.2f}" if modelo.price_prompt_usd else "-",
+        )
+    console.print(table)
+
+
+@identity_app.command("show")
+def identity_show(chave: Annotated[str, typer.Argument(help="chave canonica ou id")]) -> None:
+    """Perfil de um modelo: aliases, catalogo, externos e execucoes proprias."""
+    from obsv.db.models import ModelRelease
+    from obsv.identity.queries import perfil_do_modelo
+
+    engine = get_engine()
+    with session_scope(engine) as session:
+        release_id = None
+        if chave.isdigit():
+            release_id = int(chave)
+        else:
+            row = session.scalar(select(ModelRelease).where(ModelRelease.canonical_key == chave))
+            release_id = row.id if row else None
+        perfil = perfil_do_modelo(session, release_id) if release_id else None
+
+    if perfil is None:
+        _fail(f"modelo {chave!r} nao encontrado. Veja: obsv identity list --search")
+
+    console.print(
+        Panel(
+            f"[bold]{perfil['display_name']}[/]\n"
+            f"chave: {perfil['canonical_key']}\n"
+            f"fabricante: {perfil['creator_nome']} · familia: {perfil['family_nome']}\n"
+            f"contexto: {perfil['context_length'] or '-'} · criado por: {perfil['criado_por']}",
+            title="identidade",
+        )
+    )
+
+    aliases = Table(title=f"aliases ({len(perfil['aliases'])})")
+    aliases.add_column("fonte")
+    aliases.add_column("nome na fonte")
+    aliases.add_column("metodo")
+    aliases.add_column("conf.", justify="right")
+    aliases.add_column("fora da identidade")
+    for alias in perfil["aliases"]:
+        aliases.add_row(
+            alias["fonte"],
+            alias["alias"] + (" [yellow](temporal)[/]" if alias["temporal"] else ""),
+            alias["metodo"] or "-",
+            f"{alias['confianca']:.2f}" if alias["confianca"] else "-",
+            ", ".join(f"{k}={v}" for k, v in (alias["fora_da_identidade"] or {}).items()) or "-",
+        )
+    console.print(aliases)
+
+    if perfil["externos"]:
+        ext = Table(title="benchmarks externos")
+        ext.add_column("benchmark")
+        ext.add_column("metrica")
+        ext.add_column("valor", justify="right")
+        ext.add_column("esforco")
+        ext.add_column("artefato")
+        for linha in perfil["externos"][:15]:
+            ext.add_row(
+                linha["benchmark"],
+                linha["metrica"],
+                f"{linha['valor']:.4f}",
+                linha["esforco"] or "-",
+                linha["artefato_sha256"][:12],
+            )
+        console.print(ext)
+
+    if perfil["proprios"]:
+        own = Table(title="execucoes proprias")
+        own.add_column("run")
+        own.add_column("suite")
+        own.add_column("alvo")
+        own.add_column("config_hash")
+        for linha in perfil["proprios"]:
+            own.add_row(
+                str(linha["run_id"]),
+                f"{linha['suite']} v{linha['suite_version']}",
+                linha["alvo"],
+                linha["config_hash"][:12],
+            )
+        console.print(own)
+
+
+@identity_app.command("review")
+def identity_review(
+    limit: Annotated[int, typer.Option("--limit", "-n")] = 10,
+    aprovar: Annotated[int | None, typer.Option("--aprovar", help="id do alias")] = None,
+    rejeitar: Annotated[int | None, typer.Option("--rejeitar", help="id do alias")] = None,
+    release: Annotated[
+        int | None, typer.Option("--release", help="id do release escolhido")
+    ] = None,
+    reviewer: Annotated[str, typer.Option("--reviewer")] = "local",
+) -> None:
+    """Fila de identidade ambigua. Sem argumento, so lista."""
+    from obsv.identity import apply_decision
+    from obsv.identity.queries import contagem_da_fila, fila_de_revisao
+
+    engine = get_engine()
+    if aprovar or rejeitar:
+        with session_scope(engine) as session:
+            try:
+                alias = apply_decision(
+                    session,
+                    aprovar or rejeitar,
+                    decisao="aprovar" if aprovar else "rejeitar",
+                    release_id=release,
+                    reviewer=reviewer,
+                )
+            except ObsvError as exc:
+                _fail(str(exc))
+            console.print(f"[green]ok[/] alias {alias.alias_text!r} -> {alias.review_status}")
+        return
+
+    with session_scope(engine) as session:
+        contagem = contagem_da_fila(session)
+        itens = fila_de_revisao(session, limit=limit)
+
+    console.print(
+        " · ".join(f"{status}: [bold]{total}[/]" for status, total in sorted(contagem.items()))
+        or "nada na fila"
+    )
+    for item in itens:
+        titulo = f"[bold]{item['alias']}[/]  [dim]({item['fonte']})[/]"
+        if item["temporal"]:
+            titulo += "  [yellow]alias temporal[/]"
+        linhas = [titulo, f"[dim]{item['motivo'] or ''}[/]", ""]
+        if item["fora_da_identidade"]:
+            fora = ", ".join(f"{k}={v}" for k, v in item["fora_da_identidade"].items())
+            linhas.append(f"fora da identidade: [cyan]{fora}[/]")
+        for cand in item["candidatos"]:
+            linhas.append(
+                f"  release [bold]{cand['release_id']}[/] · {cand['chave']} "
+                f"· conf {cand['confianca']:.2f} · {cand['metodo']}"
+            )
+            linhas.append(f"    [dim]{cand['justificativa']}[/]")
+        linhas.append(f"\n[dim]obsv identity review --aprovar {item['alias_id']} --release <id>[/]")
+        console.print(Panel("\n".join(linhas), title=f"alias {item['alias_id']}"))
 
 
 # ------------------------------------------------------------------ coleta

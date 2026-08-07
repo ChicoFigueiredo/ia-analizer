@@ -1,0 +1,269 @@
+# Checklist do observatório — estado vivo
+
+**Última atualização:** 6 de agosto de 2026 · branch `feat/observatorio-v2`
+**Baseline:** `bun run check` verde — ruff · 128 testes · ESLint + `tsc`
+
+Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado · `[🔒]` bloqueado
+(credencial/licença/termos) · `[-]` decidido não fazer, com motivo.
+
+> Regra deste arquivo: um item só vira `[x]` quando tem migration (se precisar), backend, API,
+> UI, fixture, teste e documentação — e `bun run check` passou depois dele. Stub não é `[x]`.
+
+---
+
+## 0. Estado agregado
+
+| Fase | Itens | Prontos | Andamento |
+|---|---:|---:|---|
+| A — fundação | 46 | 34 | `[~]` fatia 1 (identidade) entregue; próxima: providers/endpoints |
+| B — catálogo LLM | 38 | 0 | `[ ]` |
+| C — leaderboards | 24 | 0 | `[ ]` |
+| D — multimídia | 31 | 0 | `[ ]` |
+| E — EduLingo | 27 | 0 | `[ ]` |
+| F — agente | 21 | 0 | `[ ]` |
+| G — operação | 17 | 0 | `[ ]` |
+| **total** | **204** | **34** | |
+
+Invariantes que nunca podem regredir (verificados por teste, ver §H):
+`spec_sha256` · `config_hash` · retomada de execução · orçamento · cegueira do juiz ·
+perfis versionados · cobertura ≠ zero · Pareto · artefato bruto com sha256 · política de
+catálogo · procedência de todo número externo.
+
+---
+
+## A. Fundação do observatório
+
+### A1. Identidade canônica  `[x]` — migration `84126b794e87`
+
+**Migration `m04_identidade`**  → entregue como `84126b794e87`
+
+- [x] `model_creator` (slug único, nome, homepage)
+- [x] `model_family` (creator + slug único)
+- [x] `model_release` (canonical_key único `creator/family/release`, data, versão, licença, open weight, contagem de parâmetros, deprecação)
+- [x] `model_variant` (tabela criada; preenchida quando o coletor do Hugging Face existir)
+- [x] `model_relation` (tabela criada, com evidência obrigatória; idem)
+- [x] `source_entity` (ID da fonte, sem tradução, por fonte+tipo)
+- [x] `model_alias` (alias cru, normalizado, release, endpoint, config, validade, confiança, método, revisão, revisor, evidência, `hints_json`)
+- [x] `identity_candidate` (proposta com confiança, método, justificativa, evidência)
+- [x] `identity_review` (log append-only de decisão humana)
+- [x] colunas nuláveis: `catalog_model_snapshot.model_release_id`, `.source_entity_id`
+- [x] colunas nuláveis: `benchmark_observation.model_release_id`, `.source_entity_id`, `.execution_configuration_id`
+- [x] coluna nulável: `execution_configuration.model_release_id`
+- [x] roundtrip `downgrade`+`upgrade` verificado com os dados reais: 1050 fotografias, 102 observações, 36 attempts e 180 medições intactos
+
+> Nota técnica: as colunas entram por `ALTER TABLE ADD COLUMN` direto, não por
+> `batch_alter_table`. Batch recria a tabela, e recriar `execution_configuration` significa
+> DROP — o que quebra as chaves que `attempt` e `run_target` já apontam para ela.
+
+**Backend `obsv.identity`**
+
+- [x] `normalize_alias()` — forma comparável, sem resolver identidade (ponto vira traço)
+- [x] `parse_alias()` — separa creator, família, release, e o que **não** é nome
+- [x] regra: `latest` é alias temporal, nunca release canônico
+- [x] regra: `preview` continua identificável como release próprio
+- [x] regra: `high/max/xhigh/medium/low` é configuração, não nome — com guarda para `qwen-max`
+- [x] regra: harness pertence à configuração
+- [x] regra: provider não pertence à família
+- [x] regra: quantização pertence ao endpoint/artefato
+- [x] regra: service tier pertence ao endpoint/configuração
+- [x] regra: identificador original da fonte nunca é apagado
+- [~] pipeline de casamento da §5.5 — 5 dos 9 degraus: id estruturado, família+release único, variante datada, similaridade textual, decisão humana. Faltam: relações do Hugging Face, comparação de specs, agente LLM
+- [x] aprovação automática só com ≥0,98, regra determinística e candidato único
+- [x] conflito entre fontes não sobrescreve: vira candidato paralelo na fila
+- [x] `obsv identity backfill` idempotente (2ª execução: 0 aliases novos)
+
+**API**
+
+- [x] `GET /api/models` (busca por identidade, cobre alias de qualquer fonte)
+- [x] `GET /api/models/{id}`
+- [x] `GET /api/models/{id}/aliases`
+- [x] `GET /api/identity/review` (fila + contagem)
+- [x] `POST /api/identity/review/{id}` (decisão humana — 3ª rota de escrita)
+
+**UI**
+
+- [x] `/identidade` — fila, um caso por vez, com candidatos, confiança e justificativa
+- [x] `/modelos` — lista canônica com busca por nome de qualquer fonte
+- [x] `/modelo/[id]` — perfil: identidade, aliases, catálogo, externos, execuções próprias
+- [x] links no menu
+- [ ] coluna de identidade na tela de catálogo (fica para a fatia de providers)
+
+**Testes** — 26 novos, nenhum toca a rede
+
+- [x] `latest` nunca vira release canônico
+- [x] `preview` preservado como identidade própria
+- [x] esforço de raciocínio não cria release novo (os cinco do DeepSWE viram um modelo só)
+- [x] `qwen-max` não perde o `max`
+- [x] quantização e tier saem da identidade
+- [x] harness não entra na identidade
+- [x] alias ambíguo vai para a fila em vez de casar
+- [x] variante datada pergunta em vez de duplicar
+- [x] decisão humana grava log e sobrevive a novo backfill
+- [x] aprovar sem release é recusado
+- [x] `propose()` não escreve identidade (é o caminho do agente)
+- [x] backfill roda duas vezes sem duplicar
+- [x] identificador da fonte sobrevive ao backfill
+- [x] nome de exibição não depende da ordem da coleta
+- [x] API: modelos, perfil, fila, decisão e decisão inválida
+
+**Docs**
+
+- [x] `docs/model-identity.md`
+- [x] README com o estado real e os comandos
+
+**Resultado sobre os dados reais:** 731 aliases · 580 releases · 693 aprovados por regra
+determinística · 38 na fila · 993 linhas de catálogo, 90 observações e 3 configurações
+vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
+
+### A2. Providers e endpoints  `[ ]`
+
+- [ ] migration `m05_providers`: `provider`, `provider_endpoint`, `endpoint_alias`, `endpoint_capability_snapshot`, `endpoint_performance_snapshot`
+- [ ] colunas nuláveis em `attempt`, `execution_configuration`, `benchmark_observation`
+- [ ] coletor `/models/{slug}/endpoints` do OpenRouter, incremental
+- [ ] capacidades: quantização, contexto, max prompt/completion, params, caching, tier, região, status
+- [ ] performance: latência p50/p75/p90/p99, throughput, uptime 5m/30m/1d
+- [ ] endpoint pinning entra no `config_hash`
+- [ ] UI: endpoints no perfil do modelo
+- [ ] testes: endpoint pertence ao provider; quantização não sobe para a família; percentil não vira média
+
+### A3. Snapshot engine — botão ATUALIZAR FOTOGRAFIA  `[ ]`
+
+- [ ] migration `m06_snapshots`: `snapshot_run`, `snapshot_source_run`, `snapshot_change`
+- [ ] colunas de bitemporalidade: `snapshot_id`, `valid_from`, `valid_to`, `source_published_at`
+- [ ] colunas de saúde em `external_source`: `access_method`, `requires_auth`, `auth_env_var`, `cadence_seconds`, `last_success_at`, `last_attempt_at`, `last_error`, `retry_after`, `rate_limit_note`, `license`
+- [ ] estados: `queued/running/partial/completed/failed/cancelled/published`
+- [ ] os 13 passos da §9.1, na ordem
+- [ ] fonte que falha **não** apaga dado anterior; vira `stale` com motivo e próxima tentativa
+- [ ] diff genérico: preço, contexto, providers, endpoint, disponibilidade, modalidade, benchmark, score, alias, versão, release, licença, parâmetros, deprecação
+- [ ] `POST /api/snapshots`, `GET /api/snapshots`, `/{id}`, `/{id}/status`, `/diff`
+- [ ] `GET /api/sources`, `POST /api/sources/{id}/collect`, `GET /api/sources/{id}/health`
+- [ ] UI `/snapshots`: botão, progresso por fonte, diff, erros, relatório
+- [ ] UI `/fontes`: habilitada, acesso, auth necessária/configurada, último sucesso, último erro, rate limit, atribuição, termos, health
+- [ ] consulta "as of snapshot" e comparação A × B
+- [ ] segredo nunca chega ao browser (teste)
+- [ ] testes: snapshot completo, parcial, cancelado, stale, diff de campo removido
+
+### A4. Preços genéricos  `[ ]`
+
+- [ ] migration `m07_precos`: `price_snapshot`, `price_component`, `pricing_plan`, `credit_conversion_snapshot`, `exchange_rate_snapshot`
+- [ ] unidades de texto (token, milhão, reasoning, cache read/write, request, web search, tool call)
+- [ ] unidades de imagem (imagem, megapixel, resolução, step, edição)
+- [ ] unidades de vídeo (segundo, vídeo, resolução×segundo, áudio, upscale)
+- [ ] unidades de TTS (caractere, milhão de caracteres, segundo, minuto)
+- [ ] unidades de ASR (minuto, segundo, request)
+- [ ] unidades de GPU (segundo, minuto, hora)
+- [ ] créditos: plano, conversão, validade, overage — nunca converter sem registrar a fórmula
+- [ ] `minimum_charge` e `billing_increment`
+- [ ] escrita dupla durante a transição (colunas antigas continuam válidas)
+- [ ] timeline de preço por modelo
+- [ ] testes: preço por imagem nunca vira preço por token; crédito sem plano é recusado
+
+---
+
+## B. Catálogo de LLM
+
+- [ ] OpenRouter completo (modelo, arquitetura, tokenizer, modalidades, supported_parameters, capabilities)
+- [ ] OpenRouter endpoints (ver A2)
+- [ ] OpenRouter performance (ver A2)
+- [ ] OpenRouter uso real da conta `[🔒 OPENROUTER_MANAGEMENT_KEY]`
+- [ ] LLM Stats: `/models`, `/benchmarks`, `/scores`, `/rankings`, `/updates` `[🔒 LLM_STATS_API_KEY]`
+- [ ] LLM Stats: benchmark individual, categoria, idioma, modalidade, paper, implementação, verificação
+- [ ] Artificial Analysis LLM `[🔒 ARTIFICIAL_ANALYSIS_API_KEY]`
+- [ ] Artificial Analysis: Elo, IC, aparições, ranking, atribuição obrigatória visível
+- [ ] Hugging Face: repo, revision, **commit SHA obrigatório**, downloads, likes, licença, base_model, datasets, tags, safetensors, parâmetros, quantizações, lineage, avaliações
+- [ ] reconciliação canônica entre as fontes acima
+- [ ] perfil do modelo `/modelo/[id]` com os 12 blocos da §18.3
+- [ ] comparador 2–20 modelos **e configurações**
+- [ ] comparador: só campos comuns × mostrar tudo; ausência nunca vira zero
+- [ ] histórico de preço no perfil e no comparador
+
+## C. Leaderboards
+
+- [ ] motor genérico sobre definição versionada
+- [ ] Language · PT-BR · EN · ES · FR · EduLingo
+- [ ] Code · Agentic Code
+- [ ] Image · Video · TTS · ASR · Voice · Multimodal
+- [ ] Low Cost · Low Latency · Open Weight
+- [ ] escolha manual de modelos/configurações
+- [ ] mesmo modelo aparece várias vezes quando a configuração muda
+- [ ] scatter com X/Y/cor/tamanho selecionáveis
+- [ ] zoom, seleção, export PNG/SVG
+- [ ] intervalos de confiança
+- [ ] configurações do mesmo release ligadas por linha (high→xhigh→max)
+- [ ] tooltip completo (modelo, release, provider, endpoint, config, reasoning, harness, benchmark, snapshot, custo, qualidade, evidência)
+- [ ] inversão opcional do eixo, só para reproduzir fonte externa
+- [ ] filtro por snapshot/data/provider/modalidade/idioma/configuração
+- [ ] decisão técnica: manter SVG × migrar para ECharts/Plotly — com protótipo e custo medido
+
+## D. Multimídia
+
+- [ ] fal.ai: endpoints, categoria, status, OpenAPI cru preservado, request/response schema, preço, estimador
+- [ ] descoberta automática de parâmetro novo pelo schema (sem migration por parâmetro)
+- [ ] OpenRouter mídia (imagem, áudio, vídeo, embeddings, transcrição)
+- [ ] Artificial Analysis mídia
+- [ ] ImageRouter completo, com componentes de preço
+- [ ] modalidades separadas: entrada × saída
+- [ ] adapters: imagem, vídeo, TTS, ASR, música, 3D
+- [ ] parâmetros por modalidade + `provider_options_json`
+- [ ] leaderboards de mídia com normalização (não comparar 480p/5s com 1080p/15s)
+
+## E. EduLingo e linguagem
+
+- [ ] `benchmarks/language/` e `benchmarks/edulingo/`
+- [ ] ELQI v1 com as 20 dimensões
+- [ ] variantes en-US/en-GB · pt-BR/pt-PT · es-LATAM/es-ES · fr-FR
+- [ ] avaliação híbrida: determinístico + juiz + humano (já existe o motor)
+- [ ] prevenção de viés: múltiplos juízes, ordem randomizada, acordo medido, test set congelado
+- [ ] TTS: naturalidade, pronúncia, sotaque, prosódia, estabilidade, custo/minuto
+- [ ] ASR: WER, CER, sotaques, ruído, code-switching, diarização
+- [ ] conversa de voz: latência fim a fim, turn taking, barge-in
+- [ ] resultado externo e próprio como colunas distintas, nunca a mesma métrica
+
+## F. Agente
+
+- [ ] quatro papéis: `EXTRACTION_MODEL`, `IDENTITY_MODEL`, `JUDGE_MODEL`, `REPORT_MODEL`
+- [ ] `agent_invocation`: papel, modelo pinado, prompt sha256, custo, tokens, evidência
+- [ ] 15 ferramentas da §13.3
+- [ ] o agente **não pode**: escrever identidade canônica, sobrescrever benchmark, inventar valor, remover evidência, substituir coletor
+- [ ] assistente em linguagem natural `/assistente`
+- [ ] recusa explícita quando a cobertura é insuficiente
+- [ ] fontes editoriais + rubrica de confiabilidade
+- [ ] claims viram hipótese de teste, nunca benchmark oficial
+
+## G. Operação
+
+- [ ] scheduler local, cadência por fonte, mesmo pipeline do botão
+- [ ] `docker-compose.yml`: api, dashboard, worker
+- [ ] `bun run setup` / `bun run dev` continuam funcionando
+- [ ] backup do SQLite + integrity check + teste de restore
+- [ ] exportação CSV/JSON/Markdown/PNG com snapshot, filtros, versões e fontes
+- [ ] FTS5 na busca
+- [ ] testes de contrato separados, executáveis contra API real
+- [ ] monitoramento de fonte e alertas
+
+---
+
+## H. Invariantes sob teste (não regredir)
+
+- [x] hash canônico ignora ordem de chave e trata nulo como ausente — `test_hashing`
+- [x] suite imutável por versão; medir com metodologia diferente é recusado — `test_measure`
+- [x] retomada não recobra a mesma célula — `test_executor`
+- [x] orçamento para de agendar e deixa o resto pendente — `test_executor`
+- [x] juiz nunca vê o nome do modelo — `test_measure`
+- [x] fila humana não revela o alvo — `test_api_export`
+- [x] perfil sem incremento de versão é recusado — `test_scoring`
+- [x] métrica ausente reduz cobertura em vez de virar zero — `test_scoring`
+- [x] preço ausente nunca satisfaz teto de preço — `test_policy`
+- [x] artefato idêntico não vira artefato novo — `test_collect`
+- [x] preço por geração não vira preço por token — `test_collect`
+
+---
+
+## Log
+
+| Data | O que mudou |
+|---|---|
+| 2026-08-06 | `docs/gap-analysis-v2.md` — 43 requisitos auditados; baseline 102 testes verde |
+| 2026-08-06 | Checklist criado; início da Fase A fatia 1 (identidade canônica) |
+| 2026-08-06 | **A1 entregue** — migration `84126b794e87`, `obsv.identity`, 5 rotas, 3 telas, 26 testes. `bun run check` verde com 128 testes |
+| 2026-08-06 | Defeito encontrado ao rodar sobre dados reais: `4.5` e `4-5` viravam releases diferentes. Corrigido no normalizador; o caso datado (`4-5-20251101`) agora vai para a fila em vez de duplicar |

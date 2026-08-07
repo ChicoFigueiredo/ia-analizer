@@ -10,6 +10,8 @@ const LINKS = [
   { href: "/revisao", label: "Revisão humana", hint: "fila às cegas" },
   { href: "/externos", label: "Benchmarks externos", hint: "DeepSWE e outras fontes" },
   { href: "/catalogo", label: "Catálogo", hint: "modelos coletados e política" },
+  { href: "/modelos", label: "Modelos", hint: "identidade canônica, um por modelo" },
+  { href: "/identidade", label: "Identidade", hint: "fila de nomes ambíguos" },
   { href: "/comparar", label: "Comparar modelos", hint: "specs lado a lado" },
 ];
 

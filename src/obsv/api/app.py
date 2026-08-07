@@ -635,6 +635,90 @@ def benchmark_detail(slug: str, metric: str = "pass_at_1") -> dict[str, Any]:
         }
 
 
+# --------------------------------------------------------- identidade
+
+
+@api.get("/api/models")
+def models(search: str | None = None, limit: int = 200) -> dict[str, Any]:
+    """Modelos canonicos. A busca cobre o nome usado por QUALQUER fonte."""
+    from obsv.identity.queries import contagem_da_fila, lista_modelos
+
+    with session_scope(get_engine()) as session:
+        modelos = lista_modelos(session, search=search, limit=limit)
+        return {
+            "total": len(modelos),
+            "fila": contagem_da_fila(session),
+            "models": [asdict(m) for m in modelos],
+        }
+
+
+@api.get("/api/models/{release_id}")
+def model_detail(release_id: int) -> dict[str, Any]:
+    from obsv.identity.queries import perfil_do_modelo
+
+    with session_scope(get_engine()) as session:
+        perfil = perfil_do_modelo(session, release_id)
+        if perfil is None:
+            raise HTTPException(404, f"modelo {release_id} nao encontrado")
+        return perfil
+
+
+@api.get("/api/models/{release_id}/aliases")
+def model_aliases(release_id: int) -> list[dict[str, Any]]:
+    from obsv.identity.queries import alias_de_release
+
+    with session_scope(get_engine()) as session:
+        return alias_de_release(session, release_id)
+
+
+@api.get("/api/identity/review")
+def identity_queue(limit: int = 25, status: str = "pendente") -> dict[str, Any]:
+    """Fila de identidade ambigua, com as alternativas e a evidencia."""
+    from obsv.identity.queries import contagem_da_fila, fila_de_revisao
+
+    with session_scope(get_engine()) as session:
+        return {
+            "contagem": contagem_da_fila(session),
+            "itens": fila_de_revisao(session, limit=limit, status=status),
+        }
+
+
+class IdentityDecision(BaseModel):
+    decisao: str
+    release_id: int | None = None
+    reviewer: str = Field(default="local")
+    note: str | None = None
+
+
+@api.post("/api/identity/review/{alias_id}")
+def identity_decide(alias_id: int, payload: IdentityDecision) -> dict[str, Any]:
+    """Decisao humana sobre um alias.
+
+    E a unica porta pela qual um vinculo canonico nasce fora da regra
+    deterministica. O agente nao chega ate aqui: ele so escreve proposta.
+    """
+    from obsv.identity import apply_decision
+
+    with session_scope(get_engine()) as session:
+        try:
+            alias = apply_decision(
+                session,
+                alias_id,
+                decisao=payload.decisao,
+                release_id=payload.release_id,
+                reviewer=payload.reviewer,
+                note=payload.note,
+            )
+        except ObsvError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {
+            "ok": True,
+            "alias_id": alias.id,
+            "review_status": alias.review_status,
+            "model_release_id": alias.model_release_id,
+        }
+
+
 @api.get("/api/catalog/policy")
 def catalog_policy() -> dict[str, Any]:
     """A politica como esta no disco, para a tela explicar as decisoes."""

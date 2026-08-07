@@ -25,6 +25,12 @@
     "catalog:policy": "bash scripts/obsv.sh catalog policy",
     "catalog:prices": "bash scripts/obsv.sh catalog prices",
 
+    "identity": "bash scripts/obsv.sh identity",
+    "identity:backfill": "bash scripts/obsv.sh identity backfill",
+    "identity:list": "bash scripts/obsv.sh identity list",
+    "identity:show": "bash scripts/obsv.sh identity show",
+    "identity:review": "bash scripts/obsv.sh identity review",
+
     "suite:validate": "bash scripts/obsv.sh suite validate",
     "suite:list": "bash scripts/obsv.sh suite list",
     "checks": "bash scripts/obsv.sh checks",

@@ -314,3 +314,128 @@ export type BenchmarkDetail = {
   metrics_available: string[];
   observations: BenchmarkObservationRow[];
 };
+
+// ------------------------------------------------------------- identidade
+
+export type ModeloResumo = {
+  id: number;
+  canonical_key: string;
+  display_name: string;
+  creator: string;
+  family: string;
+  release: string;
+  context_length: number | null;
+  open_weight: boolean | null;
+  license: string | null;
+  aliases: number;
+  fontes: string[];
+  price_prompt_usd: number | null;
+  price_completion_usd: number | null;
+  observed_at: string | null;
+};
+
+export type ModelosResponse = {
+  total: number;
+  fila: Record<string, number>;
+  models: ModeloResumo[];
+};
+
+export type AliasRow = {
+  id: number;
+  fonte: string;
+  alias: string;
+  normalizado: string;
+  temporal: boolean;
+  confianca: number | null;
+  metodo: string | null;
+  revisao: string;
+  revisado_por: string | null;
+  revisado_em: string | null;
+  /** Esforço, harness, quantização, tier: o que o nome carregava e não é identidade. */
+  fora_da_identidade: Record<string, string>;
+  id_da_fonte: string | null;
+};
+
+export type PerfilModelo = {
+  id: number;
+  canonical_key: string;
+  display_name: string;
+  creator: string;
+  creator_nome: string;
+  family: string;
+  family_nome: string;
+  release: string;
+  release_date: string | null;
+  version_label: string | null;
+  open_weight: boolean | null;
+  license: string | null;
+  parameter_count: number | null;
+  active_parameter_count: number | null;
+  context_length: number | null;
+  deprecated_at: string | null;
+  criado_por: string;
+  criado_em: string;
+  aliases: AliasRow[];
+  catalogo: {
+    fonte: string;
+    slug: string;
+    nome: string | null;
+    contexto: number | null;
+    entrada_usd: number | null;
+    saida_usd: number | null;
+    modalidades: { input?: string[] | null; output?: string[] | null };
+    observado_em: string;
+    artefato: string | null;
+  }[];
+  externos: {
+    benchmark: string;
+    benchmark_nome: string;
+    versao: string;
+    metrica: string;
+    valor: number;
+    unidade: string | null;
+    esforco: string | null;
+    harness: string | null;
+    custo_medio: number | null;
+    nome_na_fonte: string;
+    artefato_sha256: string;
+    url: string;
+  }[];
+  proprios: {
+    run_id: number;
+    suite: string;
+    suite_version: number;
+    alvo: string;
+    config_hash: string;
+    modelo_pedido: string;
+  }[];
+};
+
+export type CandidatoIdentidade = {
+  id: number;
+  release_id: number | null;
+  chave: string | null;
+  confianca: number;
+  metodo: string;
+  justificativa: string | null;
+  evidencia: Record<string, unknown>;
+  proposto_por: string;
+};
+
+export type ItemDaFila = {
+  alias_id: number;
+  fonte: string;
+  alias: string;
+  normalizado: string;
+  temporal: boolean;
+  confianca: number | null;
+  metodo: string | null;
+  motivo: string | null;
+  fora_da_identidade: Record<string, string>;
+  candidatos: CandidatoIdentidade[];
+};
+
+export type FilaIdentidade = {
+  contagem: Record<string, number>;
+  itens: ItemDaFila[];
+};

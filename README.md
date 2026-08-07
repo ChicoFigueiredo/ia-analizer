@@ -299,12 +299,28 @@ terminal, com o motivo de cada exclusão.
 
 Preço ausente nunca satisfaz um teto: sem preço não dá para afirmar que cabe no orçamento.
 
-### Identidade não é reconciliada
+### Identidade canônica
 
-O DeepSWE diz `claude-opus-5`; o OpenRouter diz `anthropic/claude-opus-5`. O painel mostra
-o nome **da fonte** e uma coluna `≈ catálogo local` que é sugestão por nome normalizado —
-não afirmação de que são o mesmo release. Reconciliação com evidência é o próximo
-subprojeto; fingir que já existe seria fabricar comparação errada.
+O DeepSWE diz `claude-opus-5`; o OpenRouter e o ImageRouter dizem `anthropic/claude-opus-5`.
+`bun run identity:backfill` resolve isso com evidência: cria a identidade interna
+`anthropic/claude-opus/5` e guarda **todos** os nomes numa tabela de aliases, sem apagar
+nenhum.
+
+```bash
+bun run identity:backfill              # propõe identidade para tudo que já foi coletado
+bun run identity:list --search opus    # busca pelo nome de QUALQUER fonte
+bun run identity:show anthropic/claude-opus/5
+bun run identity:review                # o que a regra não resolveu sozinha
+```
+
+O que **não** é identidade do modelo é separado e registrado: `-max` e `-high` são esforço de
+raciocínio (configuração), `-fp8` é quantização (endpoint), `:free` é tier, `mini-swe-agent-`
+é harness. `latest` é alias temporal e nunca vira release canônico.
+
+Nada funde sem evidência: abaixo de 0,98 de confiança, ou com mais de um candidato, o alias
+fica órfão e vai para a fila em `/identidade`. Sobre os dados já coletados, 693 aliases
+casaram por regra determinística e 38 esperam decisão. Detalhes em
+[docs/model-identity.md](docs/model-identity.md).
 
 Os números externos também **não se misturam** com os das suas suites: harness, tarefas e
 metodologia são outros. Ficam em telas separadas de propósito.
@@ -321,7 +337,7 @@ tela, com o comando para resolver, em vez de fingir que não há dado.
 O painel é **Next.js 16 + TypeScript + Tailwind + TanStack Query**, em `apps/dashboard/`. Ele
 fala com a API por rewrite (`/api/*` → FastAPI), então não há CORS nem URL de API no bundle.
 
-Cinco telas:
+Oito telas:
 
 - **Meus benchmarks** — scatter qualidade × custo (custo cresce para a direita, melhor região é o
   canto **superior esquerdo**, fronteira de Pareto destacada, configurações do mesmo modelo
@@ -334,6 +350,11 @@ Cinco telas:
   do mesmo modelo ligadas por linha, mais a tabela com IC 95%, passos e tokens;
 - **Catálogo** — os 712 modelos coletados, com a política aplicada e explicada, ★/⦸ por
   modelo, dispersão preço × contexto, procedência de cada fonte e diff de preço;
+- **Modelos** — um por identidade canônica, com busca que cobre o nome de qualquer fonte;
+- **Modelo (perfil)** — identidade, todos os aliases com método e confiança, catálogo por
+  fonte, benchmarks externos com o artefato de origem, e as execuções próprias;
+- **Identidade** — fila do que a regra não resolveu sozinha, um caso por vez, com os
+  candidatos, a confiança e a justificativa de cada proposta;
 - **Comparar modelos** — até 6 modelos lado a lado: specs, barras de preço e contexto,
   resultados externos que casam pelo nome e execuções próprias que os usaram.
 
@@ -342,8 +363,9 @@ preço × contexto do catálogo, custo por tarefa resolvida nos externos, e barr
 comparador. A **escala log é por gráfico**, no cabeçalho de cada card — os eixos têm
 domínios muito diferentes, então um interruptor global seria acoplamento errado.
 
-É read-only por decisão de design: suites e perfis moram em YAML versionado em git. A única
-rota de escrita é a da revisão humana. A porta `:8787` sozinha serve apenas JSON e um índice
+É read-only por decisão de design: suites e perfis moram em YAML versionado em git. As
+únicas rotas de escrita são as três de curadoria humana — nota da revisão às cegas, ★/⦸ do
+catálogo e decisão de identidade. Nenhuma delas grava dado medido. A porta `:8787` sozinha serve apenas JSON e um índice
 dos endpoints.
 
 O scatter é SVG próprio, sem biblioteca de gráfico: a paleta foi validada pelo verificador de
@@ -355,7 +377,7 @@ resto recessivo.
 ## Desenvolvimento
 
 ```bash
-bun run check         # lint Python + 102 testes + lint/typecheck do painel
+bun run check         # lint Python + 127 testes + lint/typecheck do painel
 bun run test          # só os testes (nenhum toca a rede)
 bun run db:upgrade    # migrations
 ```

@@ -1,5 +1,8 @@
 import type {
   AttemptDetail,
+  FilaIdentidade,
+  ModelosResponse,
+  PerfilModelo,
   AttemptRow,
   BenchmarkDetail,
   BenchmarkRow,
@@ -91,6 +94,23 @@ export const api = {
   benchmarks: () => get<BenchmarkRow[]>("/api/benchmarks"),
   benchmark: (slug: string, metric: string) =>
     get<BenchmarkDetail>(`/api/benchmarks/${slug}?metric=${encodeURIComponent(metric)}`),
+  models: (search?: string) =>
+    get<ModelosResponse>(`/api/models${search ? `?search=${encodeURIComponent(search)}` : ""}`),
+  model: (id: number) => get<PerfilModelo>(`/api/models/${id}`),
+  identityQueue: (status = "pendente") =>
+    get<FilaIdentidade>(`/api/identity/review?status=${encodeURIComponent(status)}&limit=50`),
+  decideIdentity: async (
+    aliasId: number,
+    body: { decisao: "aprovar" | "rejeitar" | "adiar"; release_id?: number | null; note?: string },
+  ) => {
+    const res = await fetch(`/api/identity/review/${aliasId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new ApiError((await res.text()).slice(0, 300), { status: res.status });
+    return res.json() as Promise<{ ok: boolean; review_status: string }>;
+  },
   submitReview: async (taskId: number, body: { score: number; justification?: string | null }) => {
     const res = await fetch(`/api/review/${taskId}`, {
       method: "POST",
@@ -118,4 +138,7 @@ export const keys = {
   priceChanges: ["price-changes"] as const,
   benchmarks: ["benchmarks"] as const,
   benchmark: (slug: string, metric: string) => ["benchmark", slug, metric] as const,
+  models: (search: string) => ["models", search] as const,
+  model: (id: number) => ["model", id] as const,
+  identityQueue: (status: string) => ["identity-queue", status] as const,
 };

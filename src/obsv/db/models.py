@@ -126,6 +126,10 @@ class ExecutionConfiguration(Base):
     config_json: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
 
+    # Nulo enquanto a identidade nao foi resolvida. As telas continuam
+    # funcionando por `model_slug`; isto e enriquecimento, nao substituicao.
+    model_release_id: Mapped[int | None] = mapped_column(ForeignKey("model_release.id"))
+
 
 # ---------------------------------------------------------------- execucao
 
@@ -360,6 +364,9 @@ class CatalogModelSnapshot(Base):
     observed_at: Mapped[str] = mapped_column(String(40), nullable=False)
     artifact_path: Mapped[str | None] = mapped_column(Text)
 
+    model_release_id: Mapped[int | None] = mapped_column(ForeignKey("model_release.id"))
+    source_entity_id: Mapped[int | None] = mapped_column(ForeignKey("source_entity.id"))
+
     __table_args__ = (
         UniqueConstraint("source", "model_slug", "observed_at", name="uq_catalog_obs"),
         Index("ix_catalog_slug_time", "model_slug", "observed_at"),
@@ -503,6 +510,12 @@ class BenchmarkObservation(Base):
     extra_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     observed_at: Mapped[str] = mapped_column(String(40), nullable=False)
 
+    model_release_id: Mapped[int | None] = mapped_column(ForeignKey("model_release.id"))
+    source_entity_id: Mapped[int | None] = mapped_column(ForeignKey("source_entity.id"))
+    execution_configuration_id: Mapped[int | None] = mapped_column(
+        ForeignKey("execution_configuration.id")
+    )
+
     benchmark_version: Mapped[BenchmarkVersion] = relationship()
     artifact: Mapped[SourceArtifact] = relationship()
 
@@ -516,6 +529,237 @@ class BenchmarkObservation(Base):
         Index("ix_observation_version", "benchmark_version_id", "metric_name"),
         Index("ix_observation_ref", "normalized_ref"),
     )
+
+
+class ModelCreator(Base):
+    """Quem fez o modelo. Anthropic, OpenAI, Google, DeepSeek..."""
+
+    __tablename__ = "model_creator"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(240), nullable=False)
+    homepage: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
+class ModelFamily(Base):
+    """Familia conceitual: Claude Opus, GPT, Gemini, Qwen, Flux."""
+
+    __tablename__ = "model_family"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    creator_id: Mapped[int] = mapped_column(ForeignKey("model_creator.id"), nullable=False)
+    slug: Mapped[str] = mapped_column(String(120), nullable=False)
+    name: Mapped[str] = mapped_column(String(240), nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    creator: Mapped[ModelCreator] = relationship()
+
+    __table_args__ = (UniqueConstraint("creator_id", "slug", name="uq_family_slug"),)
+
+
+class ModelRelease(Base):
+    """A versao. E ESTA a identidade canonica interna.
+
+    `canonical_key` = creator/family/release. Nunca e derivada de um nome de
+    exibicao: so nasce de um identificador estruturado de fonte (o slug
+    `autor/modelo` do gateway) ou de uma decisao humana na fila de revisao.
+    """
+
+    __tablename__ = "model_release"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    family_id: Mapped[int] = mapped_column(ForeignKey("model_family.id"), nullable=False)
+    canonical_key: Mapped[str] = mapped_column(String(240), nullable=False, unique=True)
+    release_slug: Mapped[str] = mapped_column(String(120), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(300), nullable=False)
+    release_date: Mapped[str | None] = mapped_column(String(40))
+    version_label: Mapped[str | None] = mapped_column(String(80))
+    immutable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    open_weight: Mapped[bool | None] = mapped_column(Boolean)
+    license: Mapped[str | None] = mapped_column(String(120))
+    parameter_count: Mapped[int | None] = mapped_column(Integer)
+    active_parameter_count: Mapped[int | None] = mapped_column(Integer)
+    context_length: Mapped[int | None] = mapped_column(Integer)
+    deprecated_at: Mapped[str | None] = mapped_column(String(40))
+    created_by: Mapped[str] = mapped_column(String(60), nullable=False, default="backfill")
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    family: Mapped[ModelFamily] = relationship()
+
+    __table_args__ = (UniqueConstraint("family_id", "release_slug", name="uq_release_slug"),)
+
+
+class ModelVariant(Base):
+    """Variante tecnica de um release: base, instruct, reasoning, quantizada..."""
+
+    __tablename__ = "model_variant"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    model_release_id: Mapped[int] = mapped_column(
+        ForeignKey("model_release.id", ondelete="CASCADE"), nullable=False
+    )
+    slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (UniqueConstraint("model_release_id", "slug", name="uq_variant_slug"),)
+
+
+class ModelRelation(Base):
+    """Linhagem entre releases: finetune, merge, distilacao, quantizacao.
+
+    Sempre com evidencia: sem artefato, a relacao e palpite - e palpite nao
+    entra em tabela canonica.
+    """
+
+    __tablename__ = "model_relation"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    from_release_id: Mapped[int] = mapped_column(ForeignKey("model_release.id"), nullable=False)
+    to_release_id: Mapped[int] = mapped_column(ForeignKey("model_release.id"), nullable=False)
+    relation_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    confidence: Mapped[float | None] = mapped_column(Float)
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("external_source.id"))
+    evidence_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("source_artifact.id"))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "from_release_id", "to_release_id", "relation_type", name="uq_model_relation"
+        ),
+    )
+
+
+class SourceEntity(Base):
+    """A entidade COMO A FONTE a chama, com o id dela.
+
+    A Artificial Analysis manda usar `model id` e `creator id` como chave
+    primaria da fonte porque nome e slug mudam. Guardar isso separado do nosso
+    canonico e o que permite reconciliar depois sem perder o original.
+    """
+
+    __tablename__ = "source_entity"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("external_source.id"), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(40), nullable=False, default="model")
+    entity_id: Mapped[str] = mapped_column(String(300), nullable=False)
+    display_name: Mapped[str | None] = mapped_column(String(300))
+    payload_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    first_seen_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    last_seen_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    source: Mapped[ExternalSource] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("source_id", "entity_type", "entity_id", name="uq_source_entity"),
+    )
+
+
+class ModelAlias(Base):
+    """Todo nome que ja foi usado para se referir a um modelo, por fonte.
+
+    `alias_text` guarda o texto EXATO da fonte e nunca e reescrito. O vinculo
+    com o release canonico pode ser nulo: enquanto nao houver evidencia, o alias
+    existe sozinho e aparece na fila de revisao - o que e melhor do que um
+    casamento errado apresentado como verdade.
+    """
+
+    __tablename__ = "model_alias"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("external_source.id"), nullable=False)
+    source_entity_id: Mapped[int | None] = mapped_column(ForeignKey("source_entity.id"))
+    alias_text: Mapped[str] = mapped_column(String(300), nullable=False)
+    normalized_alias: Mapped[str] = mapped_column(String(300), nullable=False)
+
+    model_release_id: Mapped[int | None] = mapped_column(ForeignKey("model_release.id"))
+    provider_endpoint_id: Mapped[int | None] = mapped_column(Integer)
+    execution_configuration_id: Mapped[int | None] = mapped_column(
+        ForeignKey("execution_configuration.id")
+    )
+
+    # `latest` e alias temporal: aponta para releases diferentes ao longo do
+    # tempo e por isso nunca pode virar release canonico.
+    is_temporal: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    valid_from: Mapped[str | None] = mapped_column(String(40))
+    valid_to: Mapped[str | None] = mapped_column(String(40))
+
+    confidence: Mapped[float | None] = mapped_column(Float)
+    match_method: Mapped[str | None] = mapped_column(String(60))
+    review_status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    reviewed_by: Mapped[str | None] = mapped_column(String(120))
+    reviewed_at: Mapped[str | None] = mapped_column(String(40))
+    evidence_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("source_artifact.id"))
+
+    # O que o texto carregava mas NAO e identidade do modelo: esforco de
+    # raciocinio, harness, quantizacao, tier. Fica registrado para virar
+    # configuracao/endpoint depois, em vez de sumir.
+    hints_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    source: Mapped[ExternalSource] = relationship()
+    release: Mapped[ModelRelease | None] = relationship()
+    entity: Mapped[SourceEntity | None] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("source_id", "alias_text", name="uq_alias_por_fonte"),
+        Index("ix_alias_normalized", "normalized_alias"),
+        Index("ix_alias_status", "review_status"),
+    )
+
+
+class IdentityCandidate(Base):
+    """Uma proposta de casamento, com justificativa e evidencia.
+
+    Proposta nao e decisao. O agente pode criar linhas aqui; nao pode tocar em
+    `model_alias.model_release_id` nem em `model_release`.
+    """
+
+    __tablename__ = "identity_candidate"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alias_id: Mapped[int] = mapped_column(
+        ForeignKey("model_alias.id", ondelete="CASCADE"), nullable=False
+    )
+    model_release_id: Mapped[int | None] = mapped_column(ForeignKey("model_release.id"))
+    proposed_key: Mapped[str | None] = mapped_column(String(240))
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    match_method: Mapped[str] = mapped_column(String(60), nullable=False)
+    rationale: Mapped[str | None] = mapped_column(Text)
+    evidence_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    proposed_by: Mapped[str] = mapped_column(String(60), nullable=False, default="deterministico")
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    release: Mapped[ModelRelease | None] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("alias_id", "match_method", "proposed_key", name="uq_candidate_cell"),
+        Index("ix_candidate_alias", "alias_id"),
+    )
+
+
+class IdentityReview(Base):
+    """Log append-only das decisoes humanas sobre identidade."""
+
+    __tablename__ = "identity_review"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alias_id: Mapped[int] = mapped_column(
+        ForeignKey("model_alias.id", ondelete="CASCADE"), nullable=False
+    )
+    decision: Mapped[str] = mapped_column(String(20), nullable=False)
+    model_release_id: Mapped[int | None] = mapped_column(ForeignKey("model_release.id"))
+    candidate_id: Mapped[int | None] = mapped_column(ForeignKey("identity_candidate.id"))
+    reviewer: Mapped[str] = mapped_column(String(120), nullable=False, default="local")
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    __table_args__ = (Index("ix_review_alias", "alias_id"),)
 
 
 class CatalogPin(Base):
