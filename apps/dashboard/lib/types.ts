@@ -728,6 +728,10 @@ export type LinhaDeLeaderboard = {
   custo: number | null;
   custo_unidade: string | null;
   pareto: boolean;
+  /** Grandezas numéricas desta linha — chave ausente = a fonte não publica. */
+  eixos: Record<string, number | null>;
+  ic_low: number | null;
+  ic_high: number | null;
   /** De onde veio o número: fonte, artefato, snapshot ou config_hash. */
   procedencia: Record<string, unknown>;
   detalhe: Record<string, unknown>;
@@ -738,5 +742,7 @@ export type LeaderboardDetalhe = LeaderboardResumo & {
   atribuicao: string | null;
   avisos: string[];
   fora: number;
+  /** Eixos com dado em pelo menos uma linha. */
+  eixos: string[];
   linhas: LinhaDeLeaderboard[];
 };

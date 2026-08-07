@@ -48,6 +48,7 @@ export function ScatterQualityCost({
     <ScatterPlot
       points={points}
       logScale={logScale}
+      yDomain={[0, 1]}
       formatX={moneyAuto}
       formatY={(v) => v.toFixed(2)}
       xAxisLabel="custo médio por resposta →"

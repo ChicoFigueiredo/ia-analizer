@@ -11,6 +11,9 @@ export type ScatterPoint = {
   group?: string | null;
   x: number;
   y: number;
+  /** Intervalo de confiança em Y, quando a fonte publica. Nunca inventado. */
+  yLow?: number | null;
+  yHigh?: number | null;
   highlight?: boolean;
   sub?: string;
   detail?: { label: string; value: string }[];
@@ -47,7 +50,8 @@ export function markPareto<T extends { x: number; y: number }>(points: T[]): boo
 export function ScatterPlot({
   points,
   logScale = false,
-  yDomain = [0, 1],
+  logY = false,
+  yDomain = "auto",
   formatX,
   formatY,
   highlightLabel = "fronteira de Pareto",
@@ -59,7 +63,9 @@ export function ScatterPlot({
 }: {
   points: ScatterPoint[];
   logScale?: boolean;
-  yDomain?: [number, number];
+  logY?: boolean;
+  /** `"auto"` calcula pelo dado; um par fixa a escala (útil para 0–1). */
+  yDomain?: [number, number] | "auto";
   formatX: (value: number) => string;
   formatY: (value: number) => string;
   highlightLabel?: string;
@@ -74,13 +80,15 @@ export function ScatterPlot({
   // Zero nao existe em escala log. Em vez de empurrar esses pontos para o
   // minimo - o que esticaria o eixo por doze decadas por causa deles -, eles
   // saem da vista e sao contados embaixo.
-  const foraDaEscala = logScale ? points.filter((p) => p.x <= 0).length : 0;
+  const foraDaEscala =
+    (logScale ? points.filter((p) => p.x <= 0).length : 0) +
+    (logY ? points.filter((p) => p.y <= 0 && p.x > 0).length : 0);
   const visiveis = useMemo(
-    () => (logScale ? points.filter((p) => p.x > 0) : points),
-    [points, logScale],
+    () => points.filter((p) => (!logScale || p.x > 0) && (!logY || p.y > 0)),
+    [points, logScale, logY],
   );
 
-  const { placed, xTicks, yTicks, xAt } = useMemo(() => {
+  const { placed, xTicks, yTicks, xAt, yAt } = useMemo(() => {
     const points = visiveis;
     if (points.length === 0) {
       return {
@@ -88,49 +96,70 @@ export function ScatterPlot({
         xTicks: [] as number[],
         yTicks: [] as number[],
         xAt: () => PAD.left,
+        yAt: () => PAD.top,
       };
     }
-    const tx = (v: number) => (logScale ? Math.log10(v) : v);
-    const raw = points.map((p) => tx(p.x));
-    let lo = Math.min(...raw);
-    let hi = Math.max(...raw);
-    if (lo === hi) {
-      const bump = logScale ? 0.5 : Math.max(Math.abs(lo) * 0.5, 1e-6);
-      lo -= bump;
-      hi += bump;
-    }
-    let ticksX: number[];
-    if (logScale) {
-      // Eixo log so e legivel com ticks por decada. Espacar uniformemente no
-      // log produz numeros arbitrarios ($0.00, $0.00, $0.01, $7537) que nao
-      // ajudam ninguem a se localizar.
-      lo = Math.floor(lo);
-      hi = Math.ceil(hi);
-      const decadas = hi - lo;
-      const passo = Math.max(1, Math.ceil(decadas / 5));
-      ticksX = [];
-      for (let e = lo; e <= hi; e += passo) ticksX.push(Math.pow(10, e));
-    } else {
-      const pad = (hi - lo) * 0.12;
-      lo -= pad;
-      hi += pad;
-      // Custo negativo nao existe: o respiro nunca atravessa o zero, senao o
-      // eixo passa a anunciar um valor impossivel.
-      lo = Math.max(lo, 0);
-      ticksX = [0, 1 / 3, 2 / 3, 1].map((f) => lo + f * (hi - lo));
+
+    /** Domínio + ticks de um eixo. Em log, sempre por década. */
+    function escala(valores: number[], log: boolean, fixo?: [number, number]) {
+      const tx = (v: number) => (log ? Math.log10(v) : v);
+      let lo: number;
+      let hi: number;
+      if (fixo) {
+        [lo, hi] = [tx(fixo[0]), tx(fixo[1])];
+      } else {
+        lo = Math.min(...valores.map(tx));
+        hi = Math.max(...valores.map(tx));
+      }
+      if (lo === hi) {
+        const bump = log ? 0.5 : Math.max(Math.abs(lo) * 0.5, 1e-6);
+        lo -= bump;
+        hi += bump;
+      }
+      let ticks: number[];
+      if (log) {
+        // Eixo log só é legível com ticks por década. Espaçar uniformemente no
+        // log produz números arbitrários que não ajudam ninguém a se localizar.
+        lo = Math.floor(lo);
+        hi = Math.ceil(hi);
+        const passo = Math.max(1, Math.ceil((hi - lo) / 5));
+        ticks = [];
+        for (let e = lo; e <= hi; e += passo) ticks.push(Math.pow(10, e));
+      } else {
+        if (!fixo) {
+          const pad = (hi - lo) * 0.12;
+          lo -= pad;
+          hi += pad;
+          // Grandeza física negativa não existe aqui: o respiro nunca atravessa
+          // o zero, senão o eixo anuncia um valor impossível.
+          if (Math.min(...valores) >= 0) lo = Math.max(lo, 0);
+        }
+        ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => lo + f * (hi - lo));
+      }
+      return { lo, hi, ticks, tx };
     }
 
-    const [yLo, yHi] = yDomain;
-    const xOf = (v: number) => PAD.left + ((tx(v) - lo) / (hi - lo)) * PLOT_W;
-    const yOf = (v: number) => PAD.top + (1 - (v - yLo) / (yHi - yLo)) * PLOT_H;
+    const ex = escala(
+      points.map((p) => p.x),
+      logScale,
+    );
+    const ey = escala(
+      points.flatMap((p) => [p.y, p.yLow ?? p.y, p.yHigh ?? p.y]),
+      logY,
+      yDomain === "auto" ? undefined : yDomain,
+    );
+
+    const xOf = (v: number) => PAD.left + ((ex.tx(v) - ex.lo) / (ex.hi - ex.lo)) * PLOT_W;
+    const yOf = (v: number) => PAD.top + (1 - (ey.tx(v) - ey.lo) / (ey.hi - ey.lo)) * PLOT_H;
 
     return {
       placed: points.map((p) => ({ ...p, cx: xOf(p.x), cy: yOf(p.y) })),
       xAt: xOf,
-      xTicks: ticksX,
-      yTicks: [0, 0.25, 0.5, 0.75, 1].map((f) => yLo + f * (yHi - yLo)),
+      yAt: yOf,
+      xTicks: logScale ? ex.ticks : [0, 1 / 3, 2 / 3, 1].map((f) => ex.lo + f * (ex.hi - ex.lo)),
+      yTicks: ey.ticks,
     };
-  }, [visiveis, logScale, yDomain]);
+  }, [visiveis, logScale, logY, yDomain]);
 
   const connectors = useMemo(() => {
     const groups = new Map<string, typeof placed>();
@@ -180,7 +209,7 @@ export function ScatterPlot({
         style={{ overflow: "visible" }}
       >
         {yTicks.map((value, i) => {
-          const y = PAD.top + (1 - i / (yTicks.length - 1)) * PLOT_H;
+          const y = yAt(value);
           return (
             <g key={i}>
               <line
@@ -239,6 +268,24 @@ export function ScatterPlot({
             strokeLinecap="round"
           />
         ))}
+
+        {/* Intervalo de confiança: só quando a fonte publica. Ausência de barra
+            é ausência de IC, nunca IC zero. */}
+        {placed
+          .filter((p) => p.yLow != null && p.yHigh != null)
+          .map((p) => (
+            <line
+              key={`ic-${p.key}`}
+              x1={p.cx}
+              x2={p.cx}
+              y1={yAt(p.yHigh as number)}
+              y2={yAt(p.yLow as number)}
+              stroke={p.highlight ? "var(--series-1)" : "var(--dominated)"}
+              strokeOpacity={0.5}
+              strokeWidth={2}
+              strokeLinecap="round"
+            />
+          ))}
 
         {placed.map((p, i) => {
           return (
@@ -312,6 +359,14 @@ export function ScatterPlot({
           </svg>
           {mutedLabel}
         </span>
+        {placed.some((p) => p.yLow != null) ? (
+          <span className="flex items-center gap-2">
+            <svg width="14" height="14" aria-hidden>
+              <line x1="7" y1="1" x2="7" y2="13" stroke="var(--series-1)" strokeWidth="2" strokeOpacity="0.5" />
+            </svg>
+            intervalo de confiança publicado pela fonte
+          </span>
+        ) : null}
         {foraDaEscala > 0 ? (
           <span className="text-[var(--text-muted)]">
             {foraDaEscala} ponto(s) com valor zero ficam fora da escala log

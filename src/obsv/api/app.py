@@ -1069,6 +1069,7 @@ def leaderboard_detail(slug: str) -> dict[str, Any]:
             "atribuicao": resultado.atribuicao,
             "avisos": resultado.avisos,
             "fora": resultado.fora,
+            "eixos": resultado.eixos,
             "linhas": [asdict(linha) for linha in resultado.linhas],
         }
 

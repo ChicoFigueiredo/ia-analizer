@@ -48,6 +48,12 @@ class Linha:
     custo: float | None
     custo_unidade: str | None
     pareto: bool = False
+    # Grandezas numericas conhecidas desta linha, para o grafico deixar o
+    # usuario escolher os eixos. Chave ausente = a fonte nao publica; nunca
+    # entra como zero.
+    eixos: dict = field(default_factory=dict)
+    ic_low: float | None = None
+    ic_high: float | None = None
     procedencia: dict = field(default_factory=dict)
     detalhe: dict = field(default_factory=dict)
 
@@ -67,6 +73,7 @@ class Resultado:
     avisos: list[str] = field(default_factory=list)
     fora: int = 0
     atribuicao: str | None = None
+    eixos: list[str] = field(default_factory=list)
 
 
 def carrega_definicoes(root) -> list[LeaderboardSpec]:
@@ -173,6 +180,21 @@ def _de_benchmark_externo(session: Session, spec: LeaderboardSpec, res: Resultad
                 unidade=obs.metric_unit or spec.unidade,
                 custo=obs.cost_usd_mean,
                 custo_unidade="USD por tarefa",
+                ic_low=obs.ci_low,
+                ic_high=obs.ci_high,
+                eixos={
+                    "metrica": obs.metric_value,
+                    "custo_por_tarefa": obs.cost_usd_mean,
+                    "custo_por_sucesso": (
+                        obs.cost_usd_mean / obs.metric_value
+                        if obs.cost_usd_mean and obs.metric_value
+                        else None
+                    ),
+                    "tokens_de_saida": obs.output_tokens_mean,
+                    "duracao_segundos": obs.duration_seconds_mean,
+                    "passos_do_agente": obs.agent_steps_mean,
+                    "tarefas": obs.task_count,
+                },
                 procedencia={
                     "fonte": bench.source.slug,
                     "benchmark": bench.slug,
@@ -263,6 +285,12 @@ def _de_catalogo(session: Session, spec: LeaderboardSpec, res: Resultado) -> lis
                 unidade=spec.unidade,
                 custo=custo,
                 custo_unidade="USD por milhão de tokens" if custo is not None else None,
+                eixos={
+                    "contexto": extra["contexto"],
+                    "parametros": release.parameter_count,
+                    "preco_entrada": _por_milhao(extra["preco_entrada"]),
+                    "preco_saida": _por_milhao((componentes.get("token_saida") or {}).get("valor")),
+                },
                 procedencia={
                     "fonte": snapshot.source,
                     "observado_em": snapshot.observed_at,
@@ -325,6 +353,14 @@ def _de_suite(session: Session, spec: LeaderboardSpec, res: Resultado) -> list[L
                 unidade="score composto",
                 custo=entry.cost_usd_mean,
                 custo_unidade="USD por resposta",
+                eixos={
+                    "score": entry.composite,
+                    "custo_por_resposta": entry.cost_usd_mean,
+                    "custo_por_sucesso": entry.cost_per_success,
+                    "latencia_ms": entry.latency_ms_mean,
+                    "ttft_ms": entry.ttft_ms_mean,
+                    "cobertura": entry.coverage,
+                },
                 procedencia={
                     "fonte": "suite propria",
                     "suite": board.suite_slug,
@@ -374,6 +410,14 @@ def monta(session: Session, spec: LeaderboardSpec) -> Resultado:
     resultado.linhas = linhas[: spec.limite]
     resultado.custo_unidade = next(
         (linha.custo_unidade for linha in resultado.linhas if linha.custo_unidade), None
+    )
+    resultado.eixos = sorted(
+        {
+            chave
+            for linha in resultado.linhas
+            for chave, valor in linha.eixos.items()
+            if valor is not None
+        }
     )
     if resultado.fora:
         resultado.avisos.append(

@@ -14,6 +14,80 @@ const TH = "px-3 py-2 text-left text-xs font-semibold text-[var(--text-muted)] w
 const TD = "px-3 py-2 border-t border-[var(--border)] align-top";
 const COMPACTO = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
 
+/** Rótulo e unidade de cada eixo oferecido pelo backend. */
+type MetaDeEixo = {
+  rotulo: string;
+  dinheiro?: boolean;
+  percentual?: boolean;
+  /** Direção do "melhor". Sem isso a fronteira de Pareto aponta para o lado errado. */
+  menorEMelhor?: boolean;
+};
+
+const EIXO: Record<string, MetaDeEixo> = {
+  metrica: { rotulo: "métrica do recorte", percentual: true },
+  score: { rotulo: "score composto" },
+  custo_por_tarefa: { rotulo: "custo por tarefa", dinheiro: true, menorEMelhor: true },
+  custo_por_sucesso: { rotulo: "custo por sucesso", dinheiro: true, menorEMelhor: true },
+  custo_por_resposta: { rotulo: "custo por resposta", dinheiro: true, menorEMelhor: true },
+  preco_entrada: { rotulo: "preço de entrada ($/M)", dinheiro: true, menorEMelhor: true },
+  preco_saida: { rotulo: "preço de saída ($/M)", dinheiro: true, menorEMelhor: true },
+  contexto: { rotulo: "janela de contexto" },
+  parametros: { rotulo: "parâmetros" },
+  tokens_de_saida: { rotulo: "tokens de saída", menorEMelhor: true },
+  duracao_segundos: { rotulo: "duração (s)", menorEMelhor: true },
+  passos_do_agente: { rotulo: "passos do agente", menorEMelhor: true },
+  tarefas: { rotulo: "tarefas" },
+  latencia_ms: { rotulo: "latência (ms)", menorEMelhor: true },
+  ttft_ms: { rotulo: "TTFT (ms)", menorEMelhor: true },
+  cobertura: { rotulo: "cobertura do perfil", percentual: true },
+};
+
+/**
+ * Fronteira de Pareto nos eixos ESCOLHIDOS, respeitando a direção de cada um.
+ *
+ * A fronteira que o backend calcula é a do recorte (métrica × custo declarado).
+ * Ao trocar o eixo, aquela marca passaria a apontar pontos que não são mais a
+ * fronteira do que está na tela — uma estrela mentindo é pior que estrela
+ * nenhuma.
+ */
+function fronteira(
+  pontos: { key: string; x: number; y: number }[],
+  eixoX: string,
+  eixoY: string,
+): Set<string> {
+  const xMenor = EIXO[eixoX]?.menorEMelhor ?? false;
+  const yMenor = EIXO[eixoY]?.menorEMelhor ?? false;
+  const melhorOuIgual = (a: number, b: number, menor: boolean) => (menor ? a <= b : a >= b);
+  const estritamenteMelhor = (a: number, b: number, menor: boolean) => (menor ? a < b : a > b);
+
+  return new Set(
+    pontos
+      .filter(
+        (p) =>
+          !pontos.some(
+            (o) =>
+              o !== p &&
+              melhorOuIgual(o.x, p.x, xMenor) &&
+              melhorOuIgual(o.y, p.y, yMenor) &&
+              (estritamenteMelhor(o.x, p.x, xMenor) || estritamenteMelhor(o.y, p.y, yMenor)),
+          ),
+      )
+      .map((p) => p.key),
+  );
+}
+
+function rotuloDoEixo(chave: string): string {
+  return EIXO[chave]?.rotulo ?? chave.replace(/_/g, " ");
+}
+
+function formataEixo(valor: number, chave: string): string {
+  const meta = EIXO[chave];
+  if (meta?.percentual) return `${(valor * 100).toFixed(1)}%`;
+  if (meta?.dinheiro) return valor < 1 ? `$${valor.toFixed(3)}` : `$${valor.toFixed(2)}`;
+  if (Math.abs(valor) >= 10_000) return COMPACTO.format(valor);
+  return valor.toFixed(valor < 10 ? 2 : 0);
+}
+
 function formataValor(valor: number, unidade: string | null): string {
   if (unidade?.includes("taxa")) return `${(valor * 100).toFixed(1)}%`;
   if (unidade?.includes("USD")) {
@@ -30,6 +104,9 @@ export default function LeaderboardsPage() {
   const { apiOffline } = useFilters();
   const [slug, setSlug] = useState<string | null>(null);
   const [log, setLog] = useState(false);
+  const [logY, setLogY] = useState(false);
+  const [eixoX, setEixoX] = useState<string | null>(null);
+  const [eixoY, setEixoY] = useState<string | null>(null);
 
   const lista = useQuery({ queryKey: keys.leaderboards, queryFn: () => api.leaderboards() });
   const atual = slug ?? lista.data?.[0]?.slug ?? null;
@@ -44,27 +121,52 @@ export default function LeaderboardsPage() {
 
   const dados = board.data;
   const linhas = dados?.linhas ?? [];
-  const temCusto = linhas.some((l) => l.custo !== null);
+  const disponiveis = dados?.eixos ?? [];
 
-  const pontos: ScatterPoint[] = linhas
-    .filter((l) => l.custo !== null)
-    .map((l) => ({
-      key: `${l.chave ?? l.nome}-${l.configuracao ?? ""}`,
-      label: `${l.nome}${l.configuracao ? ` ${l.configuracao}` : ""}`,
-      // Configurações do mesmo modelo ligadas por linha: é assim que se lê
-      // "esforço de raciocínio alto compensa o custo?".
-      group: l.chave ?? l.nome,
-      x: l.custo as number,
-      y: l.valor,
-      highlight: l.pareto,
-      sub: l.procedencia.fonte as string,
-      detail: [
-        { label: dados?.unidade ?? "valor", value: formataValor(l.valor, dados?.unidade ?? null) },
-        { label: "custo", value: moneyAuto(l.custo as number) },
-        { label: "configuração", value: l.configuracao ?? "—" },
-        { label: "fonte", value: String(l.procedencia.fonte ?? "—") },
-      ],
-    }));
+  // Padrão: o eixo do recorte contra o custo declarado. Escolher outro par é o
+  // que permite perguntar "e se eu ordenar por custo por sucesso?".
+  const padraoY = disponiveis.includes("metrica")
+    ? "metrica"
+    : disponiveis.includes("score")
+      ? "score"
+      : (disponiveis[0] ?? null);
+  const padraoX =
+    disponiveis.find((e) => e.startsWith("custo") || e.startsWith("preco")) ??
+    disponiveis.find((e) => e !== padraoY) ??
+    null;
+  const x = (eixoX && disponiveis.includes(eixoX) ? eixoX : padraoX) as string | null;
+  const y = (eixoY && disponiveis.includes(eixoY) ? eixoY : padraoY) as string | null;
+
+  const brutos =
+    x && y
+      ? linhas
+          .filter((l) => l.eixos[x] != null && l.eixos[y] != null)
+          .map((l) => ({
+            key: `${l.chave ?? l.nome}-${l.configuracao ?? ""}`,
+            label: `${l.nome}${l.configuracao ? ` ${l.configuracao}` : ""}`,
+            // Configurações do mesmo modelo ligadas por linha: é assim que se lê
+            // "esforço de raciocínio alto compensa o custo?".
+            group: l.chave ?? l.nome,
+            x: l.eixos[x] as number,
+            y: l.eixos[y] as number,
+            // IC só quando a fonte publica, e só no eixo em que ele existe.
+            yLow: y === "metrica" ? l.ic_low : null,
+            yHigh: y === "metrica" ? l.ic_high : null,
+            sub: l.procedencia.fonte as string,
+            detail: [
+              { label: rotuloDoEixo(y), value: formataEixo(l.eixos[y] as number, y) },
+              { label: rotuloDoEixo(x), value: formataEixo(l.eixos[x] as number, x) },
+              { label: "configuração", value: l.configuracao ?? "—" },
+              { label: "fonte", value: String(l.procedencia.fonte ?? "—") },
+            ],
+          }))
+      : [];
+  const naFronteira = x && y ? fronteira(brutos, x, y) : new Set<string>();
+  const pontos: ScatterPoint[] = brutos.map((p) => ({
+    ...p,
+    highlight: naFronteira.has(p.key),
+  }));
+  const semDado = linhas.length - pontos.length;
 
   return (
     <div className="grid gap-6">
@@ -117,26 +219,65 @@ export default function LeaderboardsPage() {
               </>
             }
             controls={
-              temCusto ? (
-                <LogToggle value={log} onChange={setLog} label="escala log no custo" />
-              ) : null
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-1 text-xs text-[var(--text-secondary)]">
+                  Y
+                  <select
+                    className="field text-xs"
+                    value={y ?? ""}
+                    onChange={(e) => setEixoY(e.target.value)}
+                    aria-label="eixo vertical"
+                  >
+                    {disponiveis.map((chave) => (
+                      <option key={chave} value={chave}>
+                        {rotuloDoEixo(chave)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex items-center gap-1 text-xs text-[var(--text-secondary)]">
+                  X
+                  <select
+                    className="field text-xs"
+                    value={x ?? ""}
+                    onChange={(e) => setEixoX(e.target.value)}
+                    aria-label="eixo horizontal"
+                  >
+                    {disponiveis.map((chave) => (
+                      <option key={chave} value={chave}>
+                        {rotuloDoEixo(chave)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <LogToggle value={log} onChange={setLog} label="log em X" />
+                <LogToggle value={logY} onChange={setLogY} label="log em Y" />
+              </div>
             }
           >
-            {pontos.length > 0 ? (
-              <ScatterPlot
-                points={pontos}
-                logScale={log}
-                formatX={moneyAuto}
-                formatY={(v) => formataValor(v, dados.unidade)}
-                xAxisLabel={`${dados.custo_unidade ?? "custo"} →`}
-                yAxisLabel={`↑ ${dados.unidade ?? "melhor"}`}
-                mutedLabel="dominado (existe alternativa igual ou melhor por menos)"
-                empty="Nenhuma linha tem custo publicado."
-              />
+            {pontos.length > 0 && x && y ? (
+              <>
+                <ScatterPlot
+                  points={pontos}
+                  logScale={log}
+                  logY={logY}
+                  formatX={(v) => formataEixo(v, x)}
+                  formatY={(v) => formataEixo(v, y)}
+                  xAxisLabel={`${rotuloDoEixo(x)} →`}
+                  yAxisLabel={`↑ ${rotuloDoEixo(y)}`}
+                  mutedLabel="dominado (existe alternativa igual ou melhor por menos)"
+                  empty="Nenhuma linha tem os dois eixos publicados."
+                />
+                {semDado > 0 ? (
+                  <p className="mt-2 text-xs text-[var(--text-muted)]">
+                    {semDado} linha(s) fora do gráfico porque a fonte não publica um dos eixos
+                    escolhidos — ausência não entra como zero.
+                  </p>
+                ) : null}
+              </>
             ) : (
               <Empty>
-                Este leaderboard não tem eixo de custo — a fonte não publica custo por
-                resultado. A tabela abaixo continua válida.
+                Nenhum par de eixos tem dado neste recorte. A tabela abaixo continua válida.
               </Empty>
             )}
 
@@ -163,7 +304,7 @@ export default function LeaderboardsPage() {
                       <th className={TH}>configuração</th>
                       <th className={`${TH} text-right`}>{dados.unidade ?? "valor"}</th>
                       <th className={`${TH} text-right`}>{dados.custo_unidade ?? "custo"}</th>
-                      <th className={TH}>Pareto</th>
+                      <th className={TH}>Pareto{x && y ? "" : " (do recorte)"}</th>
                       <th className={TH}>procedência</th>
                     </tr>
                   </thead>
@@ -198,7 +339,11 @@ export default function LeaderboardsPage() {
                               ? formataValor(l.custo, "USD")
                               : moneyAuto(l.custo)}
                         </td>
-                        <td className={TD}>{l.pareto ? "★" : ""}</td>
+                        <td className={TD}>
+                          {naFronteira.has(`${l.chave ?? l.nome}-${l.configuracao ?? ""}`)
+                            ? "★"
+                            : ""}
+                        </td>
                         <td className={`${TD} text-xs`}>
                           {l.procedencia.url ? (
                             <a

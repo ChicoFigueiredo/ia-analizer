@@ -17,12 +17,12 @@ Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado ·
 |---|---:|---:|---|
 | A — fundação | 98 | 82 | `[~]` fatia 1 (identidade) entregue; próxima: providers/endpoints |
 | B — catálogo LLM | 39 | 13 | `[~]` Hugging Face, perfil e comparador 2–20 |
-| C — leaderboards | 26 | 14 | `[~]` motor, 6 recortes e scatter |
+| C — leaderboards | 26 | 18 | `[~]` motor, 6 recortes, eixos livres e IC |
 | D — multimídia | 31 | 0 | `[ ]` |
 | E — EduLingo | 27 | 0 | `[ ]` |
 | F — agente | 21 | 0 | `[ ]` |
 | G — operação | 17 | 11 | `[~]` scheduler e Docker |
-| **total** | **271** | **130** | |
+| **total** | **272** | **134** | |
 
 Invariantes que nunca podem regredir (verificados por teste, ver §H):
 `spec_sha256` · `config_hash` · retomada de execução · orçamento · cegueira do juiz ·
@@ -221,16 +221,17 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 - [x] Code · Agentic Code (`code-agentico`, `code-agentico-pass4`)
 - [x] Low Cost (`baixo-custo`), contexto longo, Open Weight (`pesos-abertos`)
 - [x] PT-BR a partir da suite própria (`ptbr-edulingo`)
-- [x] scatter com Pareto, escala log por gráfico e configurações do mesmo modelo ligadas por linha
+- [x] scatter com Pareto, escala log em X **e** em Y, e configurações do mesmo modelo ligadas por linha
+- [x] Pareto recalculado nos eixos escolhidos — estrela que aponta a fronteira errada é pior que estrela nenhuma
 - [x] CLI `obsv leaderboard` e API `GET /api/leaderboards[/{slug}]`
 - [x] testes (10): definições do repositório carregam, campo desconhecido recusado, cada configuração é uma linha, Pareto, procedência, filtro conta quem ficou de fora, benchmark não coletado avisa
 - [ ] Language · EN · ES · FR · EduLingo (motor pronto; faltam os dados — Fase E)
 - [ ] Image · Video · TTS · ASR · Voice · Multimodal (Fase D)
 - [ ] Low Latency (falta a fonte publicar latência)
 - [ ] escolha manual de modelos dentro de um leaderboard
-- [ ] eixos X/Y totalmente livres (hoje Y é a métrica do recorte, X é o custo declarado)
+- [x] eixos X/Y livres, com direção de "melhor" declarada por eixo
 - [ ] zoom, seleção e export PNG/SVG
-- [ ] intervalos de confiança no scatter (o dado já vem do DeepSWE)
+- [x] intervalos de confiança no scatter, só onde a fonte publica
 - [ ] tooltip completo (release, provider, endpoint, harness, snapshot)
 - [ ] inversão opcional do eixo, só para reproduzir fonte externa
 - [ ] filtro por snapshot/data ("as of")
@@ -333,6 +334,7 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 | 2026-08-06 | `docs/gap-analysis-v2.md` — 43 requisitos auditados; baseline 102 testes verde |
 | 2026-08-06 | Checklist criado; início da Fase A fatia 1 (identidade canônica) |
 | 2026-08-06 | **A1 entregue** — migration `84126b794e87`, `obsv.identity`, 5 rotas, 3 telas, 26 testes. `bun run check` verde com 128 testes |
+| 2026-08-07 | **C: eixos livres** no scatter (7 grandezas no DeepSWE), log em X e Y, IC publicado pela fonte e Pareto recalculado nos eixos escolhidos |
 | 2026-08-07 | **G: scheduler e Docker** — worker com cadência por fonte pelo mesmo pipeline do botão; imagens de API e painel construídas e executadas de verdade |
 | 2026-08-07 | Defeito achado no container: `settings.root` apontava para `site-packages`, então política, suites e leaderboards sumiam. `OBSV_ROOT` resolve |
 | 2026-08-07 | Defeito no `obsv init`: o fallback silencioso criava schema por fora e deixava o banco sem revisão, quebrando a próxima migration sem explicar. Agora carimba ou falha explicando |
