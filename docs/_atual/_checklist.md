@@ -22,7 +22,7 @@ Legenda: `[ ]` não começado · `[~]` em andamento · `[x]` pronto e testado ·
 | E — EduLingo | 27 | 0 | `[ ]` |
 | F — agente | 21 | 0 | `[ ]` |
 | G — operação | 17 | 11 | `[~]` scheduler e Docker |
-| **total** | **259** | **120** | |
+| **total** | **271** | **130** | |
 
 Invariantes que nunca podem regredir (verificados por teste, ver §H):
 `spec_sha256` · `config_hash` · retomada de execução · orçamento · cegueira do juiz ·
@@ -290,6 +290,23 @@ vinculadas. `anthropic/claude-opus/5` reúne OpenRouter, ImageRouter e DeepSWE.
 - [ ] testes de contrato separados, executáveis contra API real
 - [ ] alertas (hoje o painel mostra o estado; não avisa sozinho)
 - [ ] edição de cadência pela UI (hoje a cadência vem do registro no código)
+
+---
+
+## I. Documentação  `[~]`
+
+- [x] `docs/gap-analysis-v2.md`
+- [x] `docs/_atual/_checklist.md` (este arquivo)
+- [x] `docs/architecture-v2.md`
+- [x] `docs/model-identity.md`
+- [x] `docs/snapshot-engine.md`
+- [x] `docs/source-matrix.md`
+- [x] `docs/pricing-model.md`
+- [x] `docs/leaderboards.md`
+- [x] `docs/roadmap-v2.md`
+- [x] README com IMPLEMENTADO / PARCIAL / PLANEJADO / NEEDS AUTH por subsistema
+- [ ] `docs/edulingo-language.md` (Fase E)
+- [ ] `docs/agent.md` (Fase F)
 
 ---
 

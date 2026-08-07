@@ -1,14 +1,47 @@
 # obsv — observatório local de modelos de IA
 
-Motor de benchmarks próprios: **você declara os casos e as métricas, aponta para qualquer modelo
-do OpenRouter, e o sistema executa, mede, guarda evidência e compara.**
+Catálogo histórico e auditável de modelos de IA, com **benchmarks próprios**: você declara os
+casos e as métricas, aponta para qualquer modelo, e o sistema executa, mede, guarda evidência e
+compara — sem nunca perder de vista de onde cada número veio.
 
-A ideia central é que medir é separado de executar. As respostas ficam gravadas, então trocar
-uma rubrica e recalcular tudo **não custa nada com o modelo avaliado**.
+Duas ideias sustentam o resto:
+
+- **medir é separado de executar** — as respostas ficam gravadas, então trocar uma rubrica e
+  recalcular tudo não custa nada com o modelo avaliado;
+- **todo número externo aponta para um artefato bruto com sha256** — "de onde veio esse valor?"
+  sempre tem resposta.
 
 ```
-suite.yaml ──plan──▶ matriz ──run──▶ respostas ──measure──▶ notas ──score──▶ leaderboard
+fontes ──fotografia──▶ catálogo + identidade + preços ──▶ leaderboards
+suite.yaml ──plan──▶ matriz ──run──▶ respostas ──measure──▶ notas ──score──▶ ranking
 ```
+
+---
+
+## Estado de cada parte
+
+| Subsistema | Estado | Onde |
+|---|---|---|
+| Motor de benchmarks próprios (suites, métricas, juiz, revisão humana) | **implementado** | [design v0.1](docs/superpowers/specs/2026-08-05-motor-benchmarks-design.md) |
+| Identidade canônica (creator/family/release, aliases, fila de revisão) | **implementado** | [model-identity.md](docs/model-identity.md) |
+| Providers e endpoints (quantização, região, preço, uptime) | **implementado** | [model-identity.md](docs/model-identity.md) |
+| Fotografia do mercado, diff, saúde das fontes | **implementado** | [snapshot-engine.md](docs/snapshot-engine.md) |
+| Preços com unidade declarada + simulador de cenário | **implementado** | [pricing-model.md](docs/pricing-model.md) |
+| Leaderboards declarados em YAML | **implementado** | [leaderboards.md](docs/leaderboards.md) |
+| Agendador por cadência + Docker Compose | **implementado** | `docker-compose.yml` |
+| OpenRouter (catálogo, endpoints, preço) | **implementado** | `src/obsv/collect/` |
+| DeepSWE · ImageRouter · Hugging Face | **implementado** | `src/obsv/collect/` |
+| OpenRouter — latência e throughput | **parcial**: a fonte não publica nesta rota | — |
+| Uso real da conta OpenRouter | **needs auth** `OPENROUTER_MANAGEMENT_KEY` | — |
+| LLM Stats · Artificial Analysis | **needs auth** `LLM_STATS_API_KEY`, `ARTIFICIAL_ANALYSIS_API_KEY` | `/fontes` |
+| fal.ai (mídia) | **needs auth** `FAL_KEY` | `/fontes` |
+| Modalidades de mídia (imagem, vídeo, TTS, ASR) | **planejado** — Fase D | [checklist](docs/_atual/_checklist.md) |
+| ELQI e leaderboards de idioma | **planejado** — Fase E | [checklist](docs/_atual/_checklist.md) |
+| Agente de extração e assistente em linguagem natural | **planejado** — Fase F | [checklist](docs/_atual/_checklist.md) |
+
+O estado item a item, com o que falta em cada um, está em
+[docs/_atual/_checklist.md](docs/_atual/_checklist.md). O gap entre a especificação original e o
+que existe está em [docs/gap-analysis-v2.md](docs/gap-analysis-v2.md).
 
 ---
 
@@ -19,7 +52,14 @@ Precisa de [uv](https://docs.astral.sh/uv/) (Python) e [bun](https://bun.sh) (pa
 ```bash
 bun run setup              # venv + deps do painel + migrations + .env
 # preencha as duas chaves no .env
-bun run collect:all        # OpenRouter + DeepSWE + ImageRouter
+bun run snapshot:create    # tira a primeira fotografia de todas as fontes
+bun run identity:backfill  # resolve identidade do que foi coletado
+```
+
+Ou tudo em contêiner, com o agendador ligado:
+
+```bash
+bun run docker:up          # api + worker + painel; SQLite em volume
 ```
 
 `bun run` é a porta de entrada de tudo: os scripts embrulham a CLI Python, então
